@@ -156,16 +156,39 @@ class Bot:
         tg(f"🟢 INTRARE {c} ({reason})\n{size} contr. la {fmt(entry)} (~{size*info['mult']*entry:.2f} USDT, {lev:g}x izolat)\nStop pe exchange: {fmt(stop)} · risc ~{size*info['mult']*(entry-stop):.2f} USDT")
         return True
 
+    def replace_stop(self, c, old_id, old_price, new_price):
+        """Gate permite un singur stop 'inchide pozitia' pe pozitie: anulam vechiul, punem noul.
+        Daca noul nu intra, repunem vechiul; daca nici asta nu merge, inchidem pozitia."""
+        try:
+            return self.gx.place_stop(c, new_price)  # merge direct daca vechiul nu mai exista
+        except GateError as e:
+            if "EXIST_POSITION_ORDER" not in str(e):
+                raise
+        try:
+            self.gx.cancel_stop(old_id)
+        except GateError as e:
+            log(f"anulare stop vechi {c}: {e}")
+        try:
+            return self.gx.place_stop(c, new_price)
+        except Exception as e:
+            log(f"stop nou {c} refuzat: {e}")
+            try:
+                return self.gx.place_stop(c, old_price)
+            except Exception:
+                self.gx.close_position(c)
+                raise RuntimeError(f"niciun stop nu a putut fi pus pe {c}; poziția a fost închisă") from None
+
     def move_stop(self, c, new_stop):
         p = self.st["positions"][c]
         new_stop = round_to(new_stop, self.cinfo(c)["round"])
         if new_stop <= p["stop"]:
             return
-        nid = self.gx.place_stop(c, new_stop)  # intai pune noul stop, apoi il anuleaza pe cel vechi
         try:
-            self.gx.cancel_stop(p["stop_id"])
-        except GateError as e:
-            log(f"anulare stop vechi {c}: {e}")
+            nid = self.replace_stop(c, p["stop_id"], p["stop"], new_stop)
+        except RuntimeError as e:
+            tg(f"❗ {e}")
+            self.finish(c, "închis: stop imposibil de mutat")
+            return
         p["stop"], p["stop_id"] = new_stop, nid
         tg(f"↗️ Stop mutat pe {c}: {fmt(new_stop)}")
 
@@ -292,8 +315,7 @@ class Bot:
             steps.append(f"cumpărat {pos['size']} contr. la {pos['entry_price']} ✔")
             s1 = self.gx.place_stop(c, round_to(px * 0.97, info["round"]))
             steps.append(f"stop pus la {fmt(px*0.97)} (id {s1}) ✔")
-            s2 = self.gx.place_stop(c, round_to(px * 0.98, info["round"]))
-            self.gx.cancel_stop(s1)
+            self.replace_stop(c, s1, round_to(px * 0.97, info["round"]), round_to(px * 0.98, info["round"]))
             n_open = len(self.gx.open_stops(c))
             steps.append(f"stop mutat la {fmt(px*0.98)}, stopuri deschise: {n_open} ✔")
             self.gx.cancel_all_stops(c)
