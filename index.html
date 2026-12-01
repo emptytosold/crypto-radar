@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radar">
+<meta name="theme-color" content="#04140d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Crypto Radar</title>
+<style>
+:root{--bg:#04140d;--card:#0a2219;--line:#17372a;--ink:#eaf6ef;--mut:#9fb8ab;--em:#00a86b;--red:#e0244f;--pk:#ffd6e0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(70px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+.view{display:none;padding:10px 12px 20px}.view.on{display:block}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px;font-weight:600;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pk);outline-offset:2px}
+input{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+.top{display:flex;align-items:center;gap:10px}
+.sym{flex:1;display:flex;gap:8px}.sym input{text-transform:uppercase;font-weight:700}
+.price{display:flex;align-items:baseline;gap:10px;margin:10px 0 2px;flex-wrap:wrap}
+.price b{font-size:34px;line-height:1.05;font-weight:800;white-space:nowrap}
+.up{color:var(--em)}.dn{color:var(--red)}.mut{color:var(--mut);font-size:13px}
+.seg{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none;min-height:36px;padding:0 11px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:2px 0 6px}
+#chart{height:min(56vh,480px);border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.card h2{font-size:16px;margin:0 0 6px}
+.verdict{font-size:17px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
+ul{list-style:none;margin:0;padding:0}li{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}li:last-child{border:0}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:99px;margin-right:4px;white-space:nowrap}
+.tA{background:var(--em);color:#fff}.tB{background:#d8f3e6;color:#04553a}.tV{background:#2b3f8f;color:#fff}.tP{background:var(--red);color:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row .s{font-weight:800}.row .r{text-align:right;white-space:nowrap}.row .why{grid-column:1/-1;font-size:13px;color:var(--mut)}
+.msg{background:#4a1f2b;color:#ffc2d2;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px}
+.status{font-size:12px;color:var(--mut);margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:6px;vertical-align:middle}.dot.live{background:var(--em)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;background:#06190f;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:none;min-height:58px;color:var(--mut);font-size:15px}nav button[aria-pressed=true]{color:var(--ink);background:none;border-top:2px solid var(--em)}
+.favs{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:none}.favs::-webkit-scrollbar{display:none}.favs button{flex:none;min-height:32px;font-size:14px;padding:0 10px}
+.prog{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;width:0;background:var(--em);transition:width .2s}
+details summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+details p{font-size:14px;margin:6px 0}
+</style>
+</head>
+<body>
+
+<section class="view on" id="v-chart">
+  <div class="top">
+    <form class="sym" id="symf"><input id="symi" list="syms" value="EVAAUSDT" aria-label="Simbol" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit">Deschide</button></form>
+    <button type="button" id="fav" aria-label="Favorit">☆</button>
+  </div>
+  <datalist id="syms"></datalist>
+  <div class="favs" id="favs"></div>
+  <div class="price"><b id="px">–</b><span id="ch24">–</span><span class="mut" id="hl"></span></div>
+  <div class="seg" id="ivs"></div>
+  <div class="seg" id="presets"></div>
+  <div class="legend" id="legend"></div>
+  <div id="chart"></div>
+  <div class="status" id="st"><span class="dot"></span>Se conectează…</div>
+  <div id="cmsg"></div>
+  <div class="card"><h2>Ce arată mediile</h2><div class="verdict" id="verdict">–</div></div>
+  <div class="card"><h2>Setup pe grafic zilnic</h2><div id="daily" class="verdict">–</div></div>
+  <div class="card"><h2>Preț față de medii</h2><table><thead><tr><th>Medie</th><th>Valoare</th><th>Preț vs MA</th><th>Pantă</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="card"><h2>Încrucișări recente</h2><ul id="sig"></ul></div>
+</section>
+
+<section class="view" id="v-scan">
+  <div class="top"><h1 style="font-size:24px;margin:4px 0;flex:1">Scanner Binance Futures</h1><button type="button" id="scanb">Scanează</button></div>
+  <div class="mut" id="scanst">Caută pe toate contractele USDT cu volum mare: ieșiri din bază, reveniri după corecție, volum neobișnuit.</div>
+  <div class="prog"><i id="prog"></i></div>
+  <div class="seg" id="sfilt"></div>
+  <div id="smsg"></div>
+  <div id="slist"></div>
+  <div class="card"><details><summary>Ce înseamnă etichetele</summary>
+    <p><span class="tag tA">Bază</span>A stat ~6 săptămâni într-un interval, acum a ieșit peste el cu volum de 2× mai mare, MA7 peste MA25. Stop: sub vârful bazei.</p>
+    <p><span class="tag tB">Revenire</span>S-a dublat, a corectat 30–65% fără să rupă MA25 zilnic și începe să urce iar. Stop: sub minimul recent sau sub MA25.</p>
+    <p><span class="tag tV">Volum</span>Ieri a avut volum de peste 3× media, dar prețul s-a mișcat sub 15%. Cineva acumulează sau vinde; de urmărit, nu semnal de intrare.</p>
+    <p><span class="tag tP">Parabolic</span>Foarte întinsă față de MA25. Nu urmări prețul și nu deschide short fără stop.</p>
+    <p class="mut">Date publice Binance Futures, calculate pe telefonul tău. Nu e sfat financiar. Multe setup-uri eșuează: stopul contează mai mult decât intrarea.</p>
+  </details></div>
+</section>
+
+<nav><button type="button" data-v="chart" aria-pressed="true">Grafic</button><button type="button" data-v="scan" aria-pressed="false">Scanner</button></nav>
+
+<script src="lwc.js"></script>
+<script>
+{
+const API='https://fapi.binance.com',WS='wss://fstream.binance.com/ws/';
+const IVS=['1m','5m','15m','1h','4h','1d','1w'];
+const PRESETS={binance:{name:'Binance 7/25/99',ma:[[7,'#f0b90b'],[25,'#e84dbb'],[99,'#8e6ad8']]},mexc:{name:'MEXC 5/10/30/60',ma:[[5,'#d26bd6'],[10,'#f59a23'],[30,'#5b4cf0'],[60,'#e0445a']]}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem('radar-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('radar-'+k,JSON.stringify(v))}catch(e){}}};
+let sym=ls.get('sym','EVAAUSDT'),iv=ls.get('iv','15m'),preset=ls.get('preset','mexc'),favs=ls.get('favs',['EVAAUSDT','BTCUSDT','ETHUSDT']);
+let K=[],ws=null,wsTimer=null,chart,cs,vs,maS=[],dec=4,lastRender=0;
+const TZ=-new Date().getTimezoneOffset()*60;
+
+const fmt=v=>v==null||!isFinite(v)?'–':v.toFixed(dec);
+const fmtA=v=>{if(v==null||!isFinite(v))return'–';const d=v>=1000?2:v>=1?4:v>=0.01?5:8;return v.toFixed(d)};
+const pct=v=>v==null||!isFinite(v)?'–':(v>=0?'+':'')+v.toFixed(1)+'%';
+const big=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(0)+'K':v.toFixed(0);
+async function get(path){const r=await fetch(API+path);if(!r.ok){let t='';try{t=(await r.json()).msg}catch(e){}throw new Error(t||('HTTP '+r.status))}return r.json()}
+const parseK=a=>({t:a[0],o:+a[1],h:+a[2],l:+a[3],c:+a[4],v:+a[5],q:+a[7]});
+function sma(arr,n){const o=new Array(arr.length).fill(null);let s=0;for(let i=0;i<arr.length;i++){s+=arr[i];if(i>=n)s-=arr[i-n];if(i>=n-1)o[i]=s/n}return o}
+
+/* ---------- chart ---------- */
+function initChart(){
+  chart=LightweightCharts.createChart($('chart'),{autoSize:true,layout:{background:{color:'#0a2219'},textColor:'#9fb8ab',fontSize:11},grid:{vertLines:{color:'#11301f'},horzLines:{color:'#11301f'}},rightPriceScale:{borderColor:'#17372a'},timeScale:{borderColor:'#17372a',timeVisible:true,secondsVisible:false},crosshair:{mode:0},handleScale:{axisPressedMouseMove:true},handleScroll:{vertTouchDrag:false}});
+  cs=chart.addCandlestickSeries({upColor:'#00a86b',downColor:'#e0244f',borderVisible:false,wickUpColor:'#00a86b',wickDownColor:'#e0244f'});
+  vs=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});
+  chart.priceScale('vol').applyOptions({scaleMargins:{top:.82,bottom:0}});
+  cs.priceScale().applyOptions({scaleMargins:{top:.06,bottom:.2}});
+}
+function setMAseries(){
+  maS.forEach(s=>chart.removeSeries(s));
+  maS=PRESETS[preset].ma.map(([n,c])=>chart.addLineSeries({color:c,lineWidth:1.5,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
+}
+const tt=k=>Math.floor(k.t/1000)+TZ;
+function fullDraw(){
+  if(!K.length)return;
+  const p=K[K.length-1].c;dec=p>=1000?2:p>=10?3:p>=1?4:p>=0.01?5:7;
+  cs.applyOptions({priceFormat:{type:'price',precision:dec,minMove:Math.pow(10,-dec)}});
+  cs.setData(K.map(k=>({time:tt(k),open:k.o,high:k.h,low:k.l,close:k.c})));
+  vs.setData(K.map(k=>({time:tt(k),value:k.q,color:k.c>=k.o?'rgba(0,168,107,.45)':'rgba(224,36,79,.45)'})));
+  const c=K.map(k=>k.c);
+  PRESETS[preset].ma.forEach(([n],j)=>{const m=sma(c,n);maS[j].setData(K.map((k,i)=>m[i]==null?{time:tt(k)}:{time:tt(k),value:m[i]}))});
+  panels();
+}
+function liveUpdate(k){
+  const last=K[K.length-1];
+  if(last&&last.t===k.t)K[K.length-1]=k;else if(!last||k.t>last.t){K.push(k);if(K.length>1000)K.shift()}else return;
+  cs.update({time:tt(k),open:k.o,high:k.h,low:k.l,close:k.c});
+  vs.update({time:tt(k),value:k.q,color:k.c>=k.o?'rgba(0,168,107,.45)':'rgba(224,36,79,.45)'});
+  const c=K.map(x=>x.c);
+  PRESETS[preset].ma.forEach(([n],j)=>{if(c.length>=n){let s=0;for(let i=c.length-n;i<c.length;i++)s+=c[i];maS[j].update({time:tt(k),value:s/n})}});
+  const now=Date.now();if(now-lastRender>1000){lastRender=now;panels()}
+}
+
+/* ---------- analysis on current interval ---------- */
+function panels(){
+  const c=K.map(k=>k.c),i=c.length-1,P=c[i],ma=PRESETS[preset].ma,M=ma.map(([n])=>sma(c,n)),v=M.map(a=>a[i]);
+  $('px').textContent=fmt(P);
+  $('legend').innerHTML=ma.map(([n,col],j)=>`<span style="color:${col}">MA${n}: ${esc(fmt(v[j]))}</span>`).join('');
+  const rows=ma.map(([n],j)=>{const cur=M[j][i],prev=M[j][i-3];return{n,cur,dist:cur?(P/cur-1)*100:null,slope:cur&&prev?(cur/prev-1)*100:null}});
+  $('tb').innerHTML=rows.map(r=>`<tr><td>MA${r.n}</td><td>${esc(fmt(r.cur))}</td><td class="${(r.dist??0)>=0?'up':'dn'}">${esc(pct(r.dist))}</td><td class="${(r.slope??0)>=0?'up':'dn'}">${r.slope==null?'–':(r.slope>=0?'↗ ':'↘ ')+esc(pct(r.slope))}</td></tr>`).join('');
+  const L=v.length,ok=v.every(x=>x!=null),slow=v[L-1],mid=v[L-2],fast=v[0],nm=j=>'MA'+ma[j][0];
+  let t;
+  if(!ok)t='Prea puține lumânări pentru toate mediile. Alege un interval mai mic.';
+  else if(P>v[0]&&v.every((x,j)=>j===0||v[j-1]>x))t='Trend sus: preț peste toate mediile, medii aliniate.';
+  else if(P<v[0]&&v.every((x,j)=>j===0||v[j-1]<x))t='Trend jos: preț sub toate mediile, medii aliniate în jos.';
+  else if(P<slow)t=`Slăbiciune: prețul e sub ${nm(L-1)}, ultima medie de suport.`;
+  else if(P<mid)t=`Corecție: prețul e sub ${nm(L-2)}, dar se ține peste ${nm(L-1)}.`;
+  else if(P<fast)t=`Pauză în trend: sub ${nm(0)}, dar peste mediile mari.`;
+  else t='Semnal amestecat: mediile nu arată o direcție clară.';
+  const dm=rows[L-2].dist;if(ok&&dm!=null&&dm>40)t+=` Atenție: cu ${dm.toFixed(0)}% peste ${nm(L-2)}, foarte întins.`;
+  if(ok&&rows[L-2].slope<0&&P<mid)t+=` ${nm(L-2)} coboară.`;
+  $('verdict').textContent=t;
+  const sig=[],cross=(a,b,na,nb)=>{for(let j=Math.max(1,i-40);j<=i;j++){const x0=a[j-1],y0=b[j-1],x1=a[j],y1=b[j];if([x0,y0,x1,y1].some(z=>z==null))continue;if(x0<=y0&&x1>y1)sig.push({j,up:1,s:`${na} a trecut peste ${nb}`});if(x0>=y0&&x1<y1)sig.push({j,up:0,s:`${na} a trecut sub ${nb}`})}};
+  if(M.length>=2)cross(M[0],M[1],nm(0),nm(1));if(M.length>=3)cross(M[1],M[L-2],nm(1),nm(L-2));cross(c,M[L-2],'Prețul',nm(L-2));
+  sig.sort((a,b)=>b.j-a.j);
+  const tf=ms=>new Date(ms).toLocaleString('ro-RO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  $('sig').innerHTML=sig.length?sig.slice(0,8).map(s=>`<li><span class="mut">${esc(tf(K[s.j].t))}</span> <span class="${s.up?'up':'dn'}">${s.up?'▲':'▼'} ${esc(s.s)}</span></li>`).join(''):'<li class="mut">Nicio încrucișare în ultimele 40 de lumânări.</li>';
+}
+
+/* ---------- setups on daily candles (shared with scanner) ---------- */
+function setups(D,ch24){
+  const n=D.length;if(n<30)return{tags:[],why:'Istoric prea scurt (sub 30 de zile).'};
+  const c=D.map(d=>d.c),h=D.map(d=>d.h),l=D.map(d=>d.l),q=D.map(d=>d.q),P=c[n-1];
+  const m7=sma(c,7)[n-1],m25=sma(c,25)[n-1];
+  const avg=(a,s,e)=>{s=Math.max(0,s);const x=a.slice(s,e);return x.length?x.reduce((p,v)=>p+v,0)/x.length:0};
+  const tags=[],why=[];
+  if(n>=50){const s=n-46,e=n-4,bh=Math.max(...h.slice(s,e)),bl=Math.min(...l.slice(s,e)),vb=avg(q,s,e),vr=avg(q,n-3,n);
+    if(bh/bl<=3&&P>bh*1.03&&P<=bh*2.5&&m7>m25&&vr>=2*vb){tags.push('A');why.push(`Bază ${fmtA(bl)}–${fmtA(bh)} timp de ~6 săpt., acum ${pct((P/bh-1)*100)} peste ea, volum ${(vr/vb).toFixed(1)}× mai mare. Stop sub ${fmtA(bh)}.`)}}
+  if(n>=45){const s=n-25;let pi=s;for(let j=s;j<n;j++)if(h[j]>h[pi])pi=j;const pk=h[pi],dd=1-P/pk,vo=avg(q,n-60,n-30),vn=avg(q,n-7,n);
+    if(pi<=n-4&&pk>=2*c[n-41]&&dd>=.3&&dd<=.65&&m25&&P>m25&&P>c[n-3]&&(!vo||vn>=1.5*vo)){const stop=Math.max(Math.min(...l.slice(n-8,n)),m25);tags.push('B');why.push(`Vârf ${fmtA(pk)}, corecție ${(dd*100).toFixed(0)}%, ține peste MA25 (${fmtA(m25)}) și a început să urce. Stop sub ${fmtA(stop)}.`)}}
+  if(n>=25){const y=n-2,vb=avg(q,n-22,n-2),yc=Math.abs(c[y]/c[y-1]-1)*100;
+    if(vb&&q[y]>=3*vb&&yc<15){tags.push('V');why.push(`Ieri: volum ${(q[y]/vb).toFixed(1)}× media pe 20 de zile, preț doar ${pct((c[y]/c[y-1]-1)*100)}.`)}}
+  if((m25&&P>=1.8*m25)||(ch24!=null&&ch24>=60)){tags.push('P');why.push(`Foarte întinsă: ${m25?pct((P/m25-1)*100)+' peste MA25 zilnic':''}${ch24!=null?' · '+pct(ch24)+' în 24h':''}.`)}
+  return{tags,why:why.join(' ')||'Niciun setup activ pe grafic zilnic.'};
+}
+const TAG={A:['Bază','tA'],B:['Revenire','tB'],V:['Volum','tV'],P:['Parabolic','tP']};
+const tagHtml=t=>t.map(x=>`<span class="tag ${TAG[x][1]}">${TAG[x][0]}</span>`).join('');
+
+/* ---------- loading a symbol ---------- */
+let loadId=0;
+async function load(){
+  const id=++loadId;closeWS();$('cmsg').innerHTML='';status(false,'Se încarcă…');
+  $('symi').value=sym;syncFav();renderIvs();
+  try{
+    const [kl,tk,dk]=await Promise.all([get(`/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=500`),get(`/fapi/v1/ticker/24hr?symbol=${sym}`),get(`/fapi/v1/klines?symbol=${sym}&interval=1d&limit=120`)]);
+    if(id!==loadId)return;
+    K=kl.map(parseK);fullDraw();chart.timeScale().scrollToRealTime();
+    const ch=+tk.priceChangePercent;$('ch24').textContent=pct(ch)+' 24h';$('ch24').className=ch>=0?'up':'dn';
+    $('hl').textContent=`H ${fmtA(+tk.highPrice)} · L ${fmtA(+tk.lowPrice)} · Vol ${big(+tk.quoteVolume)}`;
+    const su=setups(dk.map(parseK),ch);$('daily').innerHTML=(su.tags.length?tagHtml(su.tags)+'<br>':'')+esc(su.why);
+    openWS();
+  }catch(e){if(id!==loadId)return;status(false,'Fără date');$('cmsg').innerHTML=`<div class="msg">Nu pot încărca ${esc(sym)}: ${esc(e.message)}. Verifică simbolul (ex: EVAAUSDT) și conexiunea. Dacă vezi „Failed to fetch”, Binance poate bloca rețeaua ta.</div>`}
+}
+function status(live,t){$('st').innerHTML=`<span class="dot${live?' live':''}"></span>${esc(t)}`}
+function openWS(){
+  closeWS();const s=sym,i=iv;
+  try{ws=new WebSocket(WS+s.toLowerCase()+'@kline_'+i)}catch(e){status(false,'Live indisponibil');return}
+  ws.onopen=()=>status(true,'Live · Binance Futures · '+i);
+  ws.onmessage=e=>{if(s!==sym||i!==iv)return;let d;try{d=JSON.parse(e.data)}catch(x){return}const k=d.k;if(!k)return;liveUpdate({t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,q:+k.q})};
+  ws.onclose=()=>{if(s===sym&&i===iv&&!document.hidden){status(false,'Reconectare…');wsTimer=setTimeout(()=>load(),3000)}};
+}
+function closeWS(){clearTimeout(wsTimer);if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)closeWS();else if(curView==='chart')load()});
+
+/* ---------- controls ---------- */
+function renderIvs(){$('ivs').innerHTML=IVS.map(x=>`<button type="button" data-iv="${x}" aria-pressed="${x===iv}">${x}</button>`).join('')}
+$('ivs').addEventListener('click',e=>{const b=e.target.closest('[data-iv]');if(!b)return;iv=b.dataset.iv;ls.set('iv',iv);load()});
+function renderPresets(){$('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button type="button" data-p="${k}" aria-pressed="${k===preset}">${p.name}</button>`).join('')}
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;preset=b.dataset.p;ls.set('preset',preset);renderPresets();setMAseries();fullDraw()});
+$('symf').addEventListener('submit',e=>{e.preventDefault();const v=$('symi').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!v)return;sym=v.endsWith('USDT')?v:v+'USDT';ls.set('sym',sym);$('symi').blur();load()});
+function syncFav(){$('fav').textContent=favs.includes(sym)?'★':'☆';$('favs').innerHTML=favs.map(f=>`<button type="button" data-s="${esc(f)}" aria-pressed="${f===sym}">${esc(f.replace(/USDT$/,''))}</button>`).join('')}
+$('fav').addEventListener('click',()=>{favs=favs.includes(sym)?favs.filter(f=>f!==sym):[...favs,sym];ls.set('favs',favs);syncFav()});
+$('favs').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;sym=b.dataset.s;ls.set('sym',sym);load()});
+
+/* ---------- views ---------- */
+let curView='chart';
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;curView=b.dataset.v;
+  for(const x of document.querySelectorAll('nav button'))x.setAttribute('aria-pressed',x===b);
+  $('v-chart').classList.toggle('on',curView==='chart');$('v-scan').classList.toggle('on',curView==='scan');
+  if(curView==='scan'){closeWS();if(!scanRes)scan()}else load();window.scrollTo(0,0)});
+
+/* ---------- scanner ---------- */
+let scanRes=null,scanning=false,sf='all';
+const SKIP=/^(USDC|FDUSD|TUSD|BUSD|DAI|USDP|EUR|GBP)/;
+async function scan(){
+  if(scanning)return;scanning=true;$('scanb').disabled=true;$('smsg').innerHTML='';$('prog').style.width='3%';$('scanst').textContent='Citesc toate contractele…';
+  try{
+    const all=(await get('/fapi/v1/ticker/24hr')).filter(t=>/USDT$/.test(t.symbol)&&!SKIP.test(t.symbol)&&+t.quoteVolume>3e6&&+t.count>0);
+    $('syms').innerHTML=all.map(t=>`<option value="${esc(t.symbol)}">`).join('');
+    const byVol=[...all].sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,60),byCh=[...all].sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,30);
+    const map=new Map();[...byVol,...byCh,...all.filter(t=>favs.includes(t.symbol))].forEach(t=>map.set(t.symbol,t));
+    const list=[...map.values()],out=[];let done=0;
+    $('scanst').textContent=`Analizez ${list.length} monede pe grafic zilnic…`;
+    const work=async t=>{try{const d=(await get(`/fapi/v1/klines?symbol=${t.symbol}&interval=1d&limit=120`)).map(parseK);const s=setups(d,+t.priceChangePercent);out.push({sym:t.symbol,px:+t.lastPrice,ch:+t.priceChangePercent,qv:+t.quoteVolume,...s})}catch(e){}done++;$('prog').style.width=(5+95*done/list.length)+'%'};
+    for(let i=0;i<list.length;i+=6)await Promise.all(list.slice(i,i+6).map(work));
+    const rank=r=>(r.tags.includes('A')?40:0)+(r.tags.includes('B')?40:0)+(r.tags.includes('V')?15:0)+(r.tags.includes('P')?5:0);
+    scanRes=out.filter(r=>r.tags.length).sort((a,b)=>rank(b)-rank(a)||b.qv-a.qv);
+    $('scanst').textContent=`Scanat la ${new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'})} · ${list.length} monede analizate · ${scanRes.length} cu semnal`;
+    renderScan();
+  }catch(e){$('smsg').innerHTML=`<div class="msg">Scanarea a eșuat: ${esc(e.message)}. Încearcă din nou.</div>`;$('scanst').textContent='Scanare eșuată.'}
+  scanning=false;$('scanb').disabled=false;setTimeout(()=>$('prog').style.width='0',600);
+}
+function renderScan(){
+  if(!scanRes)return;
+  const cnt=k=>scanRes.filter(r=>r.tags.includes(k)).length;
+  $('sfilt').innerHTML=[['all',`Toate (${scanRes.length})`],...['A','B','V','P'].map(k=>[k,`${TAG[k][0]} (${cnt(k)})`])].map(([k,t])=>`<button type="button" data-f="${k}" aria-pressed="${k===sf}">${t}</button>`).join('');
+  const rows=scanRes.filter(r=>sf==='all'||r.tags.includes(sf));
+  $('slist').innerHTML=rows.length?rows.map(r=>`<div class="row" data-s="${esc(r.sym)}"><div><span class="s">${esc(r.sym.replace(/USDT$/,''))}</span> ${tagHtml(r.tags)}</div><div class="r">${esc(fmtA(r.px))} <span class="${r.ch>=0?'up':'dn'}">${esc(pct(r.ch))}</span></div><div class="why">${esc(r.why)} · Vol 24h ${esc(big(r.qv))}</div></div>`).join(''):'<p class="mut">Nicio monedă în această categorie acum.</p>';
+}
+$('sfilt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sf=b.dataset.f;renderScan()});
+$('slist').addEventListener('click',e=>{const r=e.target.closest('[data-s]');if(!r)return;sym=r.dataset.s;ls.set('sym',sym);document.querySelector('nav [data-v=chart]').click()});
+$('scanb').addEventListener('click',scan);
+setInterval(()=>{if(curView==='scan'&&!document.hidden)scan()},15*60*1000);
+
+/* ---------- start ---------- */
+initChart();renderPresets();setMAseries();load();
+get('/fapi/v1/ticker/24hr').then(all=>{$('syms').innerHTML=all.filter(t=>/USDT$/.test(t.symbol)).map(t=>`<option value="${esc(t.symbol)}">`).join('')}).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
