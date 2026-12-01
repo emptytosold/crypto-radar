@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monitor MA">
+<meta name="theme-color" content="#0b0f1f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Monitor MA</title>
+<style>
+:root{--bg:#0b0f1f;--card:#141a33;--line:#232b4d;--ink:#eef1ff;--mut:#9aa3c7;--up:#00a86b;--dn:#e0244f;--acc:#7c8cff;--warn:#f5a623}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+body{padding:calc(env(safe-area-inset-top) + 8px) 12px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin:4px 0 2px;line-height:1.1}
+.mut{color:var(--mut);font-size:13px}
+button,input{font:inherit;font-size:16px;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px;font-weight:600;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%;text-transform:uppercase}
+.seg{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none;min-height:36px}
+.add{display:flex;gap:8px;margin:6px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sym{font-size:20px;font-weight:800}.px{font-size:22px;font-weight:800;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.wr{color:var(--warn)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:99px;margin-top:6px}
+.c-up{background:var(--up);color:#fff}.c-dn{background:var(--dn);color:#fff}.c-mid{background:#3a4470;color:#fff}.c-wr{background:var(--warn);color:#1b1300}
+.verdict{font-size:14px;margin:6px 0 4px}
+.clock{display:flex;align-items:center;gap:10px;margin:8px 0 4px;font-size:14px}
+.bar{flex:1;height:6px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+td,th{padding:6px 2px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
+tr.near td{background:rgba(245,166,35,.12)}
+.rm{background:none;border:0;color:var(--mut);font-size:13px;min-height:28px;padding:0 4px;text-decoration:underline}
+.status{font-size:12px;color:var(--mut);margin-top:4px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:6px}.dot.live{background:var(--up)}
+details{margin-top:16px}summary{font-weight:700;min-height:40px;display:flex;align-items:center;cursor:pointer}details p{font-size:14px;margin:6px 0}
+</style>
+</head>
+<body>
+<h1>Monitor MA</h1>
+<div class="mut">Binance Futures · live · prag exact de închidere pentru fiecare medie</div>
+<div class="seg" id="ivs"></div>
+<div class="seg" id="pre"></div>
+<form class="add" id="addf"><input id="addi" placeholder="Adaugă monedă, ex: SOL" aria-label="Adaugă monedă" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit">Adaugă</button></form>
+<div class="status" id="st"><span class="dot"></span>Se conectează…</div>
+<div id="list"></div>
+<details><summary>Cum citești „pragul de închidere”</summary>
+<p>Media următoare depinde de prețul la care se închide lumânarea curentă. Pragul e prețul la care lumânarea trebuie să închidă ca să fie <b>exact pe medie</b>: peste prag închide peste medie, sub prag închide sub ea. (Matematic: media ultimelor n−1 închideri.)</p>
+<p>Rândul se colorează în galben când prețul e la mai puțin de 1% de prag, adică închiderea poate cădea de oricare parte.</p>
+<p>Verdictul ține cont de ordinea mediilor și de locul prețului față de ele, la fel ca în Radar. Nu e sfat financiar.</p>
+</details>
+<script>
+{
+const API='https://fapi.binance.com',WS='wss://fstream.binance.com/stream?streams=';
+const IVS={'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400};
+const PRE={mexc:[5,10,30,60],binance:[7,25,99]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem('mon-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mon-'+k,JSON.stringify(v))}catch(e){}}};
+let list=ls.get('list',['EVAAUSDT','BTCUSDT','ETHUSDT','FIGHTUSDT']),iv=ls.get('iv','1h'),pre=ls.get('pre','mexc');
+let D={},ws=null,wsT=null,gen=0;
+const dec=p=>p>=1000?2:p>=10?3:p>=1?4:p>=0.01?5:7;
+const f=(v,p)=>v==null||!isFinite(v)?'–':v.toFixed(dec(p||v));
+const pct=v=>v==null||!isFinite(v)?'–':(v>=0?'+':'')+v.toFixed(1)+'%';
+async function get(p){const r=await fetch(API+p);if(!r.ok){let m='';try{m=(await r.json()).msg}catch(e){}throw new Error(m||'HTTP '+r.status)}return r.json()}
+
+function analyse(s){
+  const k=s.k;if(!k||k.length<5)return null;
+  const closes=k.map(x=>x.c),n=closes.length,P=closes[n-1],ma=PRE[pre];
+  const val=ma.map(m=>n>=m?closes.slice(n-m).reduce((a,b)=>a+b,0)/m:null);
+  const prev=ma.map(m=>n>=m+3?closes.slice(n-m-3,n-3).reduce((a,b)=>a+b,0)/m:null);
+  // prag: media ultimelor m-1 inchideri (fara lumanarea curenta)
+  const th=ma.map(m=>n>=m?closes.slice(n-m,n-1).reduce((a,b)=>a+b,0)/(m-1):null);
+  const ok=val.every(x=>x!=null),L=ma.length;
+  let v,cls;
+  if(!ok){v='Prea puține lumânări pentru toate mediile.';cls='c-mid'}
+  else if(P>val[0]&&val.every((x,j)=>j===0||val[j-1]>x)){v='Trend sus: preț peste toate mediile, aliniate.';cls='c-up'}
+  else if(P<val[0]&&val.every((x,j)=>j===0||val[j-1]<x)){v='Trend jos: preț sub toate mediile, aliniate în jos.';cls='c-dn'}
+  else if(P<val[L-1]){v=`Slăbiciune: sub MA${ma[L-1]}.`;cls='c-dn'}
+  else if(P<val[L-2]){v=`Corecție: sub MA${ma[L-2]}, peste MA${ma[L-1]}.`;cls='c-wr'}
+  else if(P<val[0]){v='Pauză: sub mediile rapide, peste cele mari.';cls='c-mid'}
+  else{v='Amestecat: fără direcție clară.';cls='c-mid'}
+  const chip=cls==='c-up'?'TREND SUS':cls==='c-dn'?'SLAB / JOS':cls==='c-wr'?'CORECȚIE':'NEUTRU';
+  return{P,ma,val,prev,th,v,cls,chip};
+}
+function card(sym){
+  const s=D[sym];const name=sym.replace(/USDT$/,'');
+  if(!s)return`<div class="card"><div class="top"><span class="sym">${esc(name)}</span><span class="mut">se încarcă…</span></div></div>`;
+  if(s.err)return`<div class="card"><div class="top"><span class="sym">${esc(name)}</span><button class="rm" data-rm="${esc(sym)}">scoate</button></div><div class="mut">${esc(s.err)}</div></div>`;
+  const a=analyse(s);if(!a)return'';
+  const step=IVS[iv]*1000,last=s.k[s.k.length-1],end=last.t+step,left=Math.max(0,end-Date.now()),done=1-left/step;
+  const mm=Math.floor(left/60000),ss=Math.floor(left%60000/1000);
+  const lc=left<step*0.2;
+  return`<div class="card"><div class="top"><span class="sym">${esc(name)}</span><span class="px">${esc(f(a.P))}</span></div>
+  <div class="top"><span class="${s.ch>=0?'up':'dn'}">${esc(pct(s.ch))} 24h</span><button class="rm" data-rm="${esc(sym)}">scoate</button></div>
+  <span class="chip ${a.cls}">${a.chip}</span><div class="verdict">${esc(a.v)}</div>
+  <div class="clock"><span class="${lc?'wr':''}">⏱ ${iv}: închide în <b>${mm}:${String(ss).padStart(2,'0')}</b></span><div class="bar"><i style="width:${(done*100).toFixed(0)}%"></i></div></div>
+  <table><thead><tr><th>Medie</th><th>Acum</th><th>Pantă</th><th>Prag închidere</th><th>Preț vs prag</th></tr></thead><tbody>
+  ${a.ma.map((m,j)=>{const d=a.th[j]?(a.P/a.th[j]-1)*100:null,sl=a.val[j]&&a.prev[j]?(a.val[j]/a.prev[j]-1)*100:null,near=d!=null&&Math.abs(d)<1;
+    return`<tr class="${near?'near':''}"><td>MA${m}</td><td>${esc(f(a.val[j],a.P))}</td><td class="${(sl??0)>=0?'up':'dn'}">${sl==null?'–':(sl>=0?'↗':'↘')}</td><td><b>${esc(f(a.th[j],a.P))}</b></td><td class="${(d??0)>=0?'up':'dn'}">${d==null?'–':(d>=0?'peste ':'sub ')+esc(pct(Math.abs(d)).replace('+',''))}</td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+let rq=0;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;$('list').innerHTML=list.map(card).join('')||'<p class="mut">Adaugă o monedă.</p>'})}
+setInterval(render,1000);
+
+async function loadAll(){
+  const g=++gen;closeWS();D={};render();status(false,'Se încarcă…');
+  await Promise.all(list.map(async sym=>{
+    try{const [k,t]=await Promise.all([get(`/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=150`),get(`/fapi/v1/ticker/24hr?symbol=${sym}`)]);
+      if(g!==gen)return;D[sym]={k:k.map(a=>({t:a[0],c:+a[4]})),ch:+t.priceChangePercent}}
+    catch(e){if(g===gen)D[sym]={err:`Nu găsesc ${sym} pe Binance Futures (${e.message}).`}}
+  }));
+  if(g!==gen)return;render();openWS();
+}
+function openWS(){
+  const ok=list.filter(s=>D[s]&&!D[s].err);if(!ok.length){status(false,'Nicio monedă validă');return}
+  try{ws=new WebSocket(WS+ok.map(s=>s.toLowerCase()+'@kline_'+iv).join('/'))}catch(e){status(false,'Live indisponibil');return}
+  const g=gen;
+  ws.onopen=()=>status(true,`Live · ${ok.length} monede · ${iv}`);
+  ws.onmessage=e=>{if(g!==gen)return;let m;try{m=JSON.parse(e.data)}catch(x){return}const k=m.data&&m.data.k;if(!k)return;const s=D[k.s];if(!s||!s.k)return;
+    const last=s.k[s.k.length-1],bar={t:k.t,c:+k.c};if(last.t===k.t)s.k[s.k.length-1]=bar;else if(k.t>last.t){s.k.push(bar);if(s.k.length>300)s.k.shift()}render()};
+  ws.onclose=()=>{if(g===gen&&!document.hidden){status(false,'Reconectare…');wsT=setTimeout(loadAll,3000)}};
+}
+function closeWS(){clearTimeout(wsT);if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}}
+function status(l,t){$('st').innerHTML=`<span class="dot${l?' live':''}"></span>${esc(t)}`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)closeWS();else loadAll()});
+
+function ctl(){
+  $('ivs').innerHTML=Object.keys(IVS).map(x=>`<button type="button" data-iv="${x}" aria-pressed="${x===iv}">${x}</button>`).join('');
+  $('pre').innerHTML=`<button type="button" data-p="mexc" aria-pressed="${pre==='mexc'}">MEXC 5/10/30/60</button><button type="button" data-p="binance" aria-pressed="${pre==='binance'}">Binance 7/25/99</button>`;
+}
+$('ivs').addEventListener('click',e=>{const b=e.target.closest('[data-iv]');if(!b)return;iv=b.dataset.iv;ls.set('iv',iv);ctl();loadAll()});
+$('pre').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;pre=b.dataset.p;ls.set('pre',pre);ctl();render()});
+$('addf').addEventListener('submit',e=>{e.preventDefault();let v=$('addi').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!v)return;if(!v.endsWith('USDT'))v+='USDT';if(!list.includes(v)){list.push(v);ls.set('list',list)}$('addi').value='';$('addi').blur();loadAll()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;list=list.filter(x=>x!==b.dataset.rm);ls.set('list',list);delete D[b.dataset.rm];loadAll()});
+ctl();loadAll();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
