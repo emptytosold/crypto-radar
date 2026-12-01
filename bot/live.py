@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "alerts"))
 sys.path.insert(0, os.path.join(ROOT, "bot"))
 import check  # noqa: E402
 import scan  # noqa: E402
+import ma50  # noqa: E402
 from gate import Gate, GateError, round_to  # noqa: E402
 
 MODE = os.environ.get("RADAR_MODE", "testnet")
@@ -101,6 +102,7 @@ class Bot:
         pre = "GATE_TESTNET" if MODE == "testnet" else "GATE_LIVE"
         self.gx = Gate(MODE, os.environ.get(f"{pre}_KEY"), os.environ.get(f"{pre}_SECRET"))
         self.st = load(STATE, None) or {"positions": {}, "paused": False, "day": "", "day_start_equity": None, "halted_today": False, "tg_offset": 0, "universe": {}, "last_hour": None}
+        self.st.setdefault("trend", {"day": None, "positions": {}})
         self.available = set()
         self.info = {}
 
@@ -255,10 +257,104 @@ class Bot:
             if c not in self.available:
                 log(f"{c}: semnal INTRARE, dar contractul nu există pe {MODE}")
                 continue
+            if c in self.st["trend"]["positions"]:
+                continue
             if len(self.st["positions"]) >= self.cfg["max_open_positions"]:
                 tg(f"Semnal {c} ignorat: deja {len(self.st['positions'])} poziții.")
                 continue
             self.open_long(c, (r["close"] - r["stop"]) / r["close"], "regula MA30 · scanner: " + (check.TAGS_TXT(uni.get(c, {}).get("tags", [])) or "watchlist"))
+
+    # ---------- regula MA50 zilnica (pozitii 1x, parti egale) ----------
+    def trend_cfg(self):
+        return self.cfg.get("trend", {})
+
+    def trend_close(self, c, reason):
+        try:
+            self.gx.cancel_all_stops(c)
+        except GateError:
+            pass
+        if int(self.gx.position(c).get("size", 0)) != 0:
+            self.gx.close_position(c, "t-radar-trend-close")
+            time.sleep(1.5)
+        p = self.st["trend"]["positions"].pop(c, None)
+        lc = None
+        try:
+            lc = self.gx.last_close(c)
+        except GateError:
+            pass
+        pnl = float(lc["pnl"]) if lc and lc.get("pnl") is not None else None
+        if p:
+            record([c, p["opened"], p["entry"], p["size"], p["stop"], datetime.now().isoformat(timespec="minutes"), "MA50: " + reason, pnl])
+        tg(f"📅 MA50 · IEȘIRE {c} ({reason})\nPnL {('%+.2f' % pnl) if pnl is not None else '?'} USDT")
+
+    def trend_open(self, c, alloc):
+        info = self.cinfo(c)
+        px = self.gx.last(c)
+        n = max(info["min"], math.floor(alloc / (info["mult"] * px)))
+        cost = n * info["mult"] * px
+        if cost > self.budget():
+            tg(f"📅 MA50 · {c}: ordinul minim (~{cost:.2f} USDT) depășește bugetul, sar peste.")
+            return
+        self.gx.set_leverage(c, 1)
+        self.gx.market_buy(c, n, "t-radar-trend")
+        time.sleep(1.5)
+        pos = self.gx.position(c)
+        size = int(pos.get("size", 0))
+        if size <= 0:
+            tg(f"❗ MA50 · ordinul pe {c} nu s-a executat.")
+            return
+        entry = float(pos.get("entry_price") or px)
+        stop = round_to(entry * (1 - self.trend_cfg().get("disaster_stop_pct", 30) / 100), info["round"])
+        try:
+            sid = self.gx.place_stop(c, stop)
+        except Exception as e:
+            self.gx.close_position(c)
+            tg(f"❗ MA50 · stopul de urgență pe {c} nu a putut fi pus ({e}); poziția a fost închisă.")
+            return
+        self.st["trend"]["positions"][c] = {"entry": entry, "size": size, "stop": stop, "stop_id": sid, "opened": datetime.now().isoformat(timespec="minutes")}
+        tg(f"📅 MA50 · INTRARE {c}\n{size} contr. la {fmt(entry)} (~{cost:.2f} USDT, 1x, fără levier)\nStop de urgență: {fmt(stop)} (−{self.trend_cfg().get('disaster_stop_pct', 30)}%) · ieșirea normală e la închidere sub MA50")
+
+    def daily_trend(self):
+        tc = self.trend_cfg()
+        if not tc.get("enabled"):
+            return
+        now = time.time()
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        if self.st["trend"]["day"] == day or now % 86400 < 300:  # asteptam 5 min dupa inchiderea zilei
+            return
+        coins = [c for c in tc.get("coins", []) if c in self.available]
+        alloc = self.budget() / max(1, len(tc.get("coins", [])))
+        lines = []
+        for c in coins:
+            try:
+                s = ma50.state(c)
+            except Exception as e:
+                lines.append(f"{c}: eroare date ({e})")
+                continue
+            if not s:
+                continue
+            has = c in self.st["trend"]["positions"]
+            if s["above"] and not has:
+                if c in self.st["positions"]:
+                    lines.append(f"{c}: peste MA50, dar e deja ocupat de altă poziție")
+                else:
+                    self.trend_open(c, alloc)
+            elif not s["above"] and has:
+                self.trend_close(c, "închidere sub MA50")
+            lines.append(f"{c}: {'peste' if s['above'] else 'sub'} MA50 ({s['dist']:+.1f}%) · {'în poziție' if c in self.st['trend']['positions'] else 'în USDT'}")
+        missing = [c for c in tc.get("coins", []) if c not in self.available]
+        self.st["trend"]["day"] = day
+        tg("📅 MA50 · verificare zilnică\n" + "\n".join(lines) + (f"\nNu există pe {MODE}: {', '.join(missing)}" if missing else ""))
+
+    def trend_reconcile(self):
+        for c in list(self.st["trend"]["positions"]):
+            if int(self.gx.position(c).get("size", 0)) == 0:
+                self.st["trend"]["positions"].pop(c, None)
+                try:
+                    self.gx.cancel_all_stops(c)
+                except GateError:
+                    pass
+                tg(f"📅 MA50 · {c}: poziția nu mai există (stop de urgență atins sau închisă manual).")
 
     def daily_guard(self):
         today = datetime.now().strftime("%Y-%m-%d")
@@ -274,7 +370,9 @@ class Bot:
             lines = [f"Sold {self.budget():.2f} USDT · {'PAUZĂ' if self.st['paused'] else 'activ'}"]
             for c, p in self.st["positions"].items():
                 lines.append(f"{c}: {p['size']} contr. de la {fmt(p['entry'])} · stop {fmt(p['stop'])} · acum {fmt(self.gx.last(c))}")
-            if not self.st["positions"]:
+            for c, p in self.st["trend"]["positions"].items():
+                lines.append(f"MA50 · {c}: {p['size']} contr. de la {fmt(p['entry'])} · acum {fmt(self.gx.last(c))}")
+            if not self.st["positions"] and not self.st["trend"]["positions"]:
                 lines.append("Nicio poziție deschisă.")
             tg("\n".join(lines))
         elif cmd.startswith("/lista"):
@@ -373,7 +471,9 @@ class Bot:
                     self.command(m)
                 self.daily_guard()
                 self.reconcile()
+                self.trend_reconcile()
                 self.hourly()
+                self.daily_trend()
                 save(STATE, self.st)
             except Exception:
                 log(traceback.format_exc())

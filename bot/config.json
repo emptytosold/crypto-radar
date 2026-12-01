@@ -9,5 +9,16 @@
   "slippage_pct": 0.2,
   "loop_seconds": 60,
   "virtual_balance_cap_usdt": 50,
-  "allow_live": false
+  "allow_live": false,
+  "trend": {
+    "enabled": true,
+    "coins": [
+      "BTC_USDT",
+      "ETH_USDT",
+      "SOL_USDT",
+      "UNI_USDT"
+    ],
+    "ma": 50,
+    "disaster_stop_pct": 30
+  }
 }
