@@ -1,0 +1,16 @@
+name: debug-testnet
+on: workflow_dispatch
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for base in https://fx-api-testnet.gateio.ws/api/v4 https://api-testnet.gateapi.io/api/v4; do
+            echo "BASE $base"
+            curl -s -m 20 "$base/futures/usdt/contracts" | python3 -c "import sys,json
+          try:
+            d=json.load(sys.stdin); n=[c['name'] for c in d]; print('COUNT',len(n)); print('HAS', [x for x in ['BTC_USDT','ETH_USDT','EVAA_USDT','FIGHT_USDT','RIVER_USDT','BTW_USDT','RE_USDT'] if x in n])
+          except Exception as e: print('ERR',e)"
+            curl -s -m 20 "$base/futures/usdt/tickers?contract=BTC_USDT" | head -c 300; echo
+          done
+          echo MAINNET; curl -s "https://api.gateio.ws/api/v4/futures/usdt/tickers?contract=BTC_USDT" | head -c 200; echo
