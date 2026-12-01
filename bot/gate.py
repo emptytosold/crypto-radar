@@ -55,6 +55,9 @@ class Gate:
     def contracts(self):
         return {x["name"] for x in self._req("GET", "/futures/usdt/contracts", signed=False)}
 
+    def tickers(self):
+        return self._req("GET", "/futures/usdt/tickers", signed=False)
+
     def last(self, c):
         return float(self._req("GET", "/futures/usdt/tickers", {"contract": c}, signed=False)[0]["last"])
 

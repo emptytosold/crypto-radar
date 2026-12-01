@@ -290,22 +290,50 @@ class Bot:
             for c in list(self.st["positions"]):
                 self.close(c, "închis manual")
             tg("Toate pozițiile botului au fost închise.")
+        elif cmd.startswith("/test_lista"):
+            tg("Cele mai volatile pe " + MODE + " (24h):\n" + "\n".join(f"{c}: {ch:+.1f}%" for c, ch in self.volatile(10)))
         elif cmd.startswith("/test_ordin"):
-            self.test_order()
+            parts = cmd.split()
+            arg = parts[1].upper() if len(parts) > 1 else "BTC"
+            if arg == "VOLATIL":
+                top = self.volatile(1)
+                c = top[0][0] if top else "BTC_USDT"
+            else:
+                c = arg if arg.endswith("_USDT") else arg.replace("USDT", "") + "_USDT"
+            self.test_order(c)
         elif cmd.startswith("/ajutor") or cmd.startswith("/start"):
-            tg("Comenzi: /status · /lista · /pauza · /porneste · /inchide · /test_ordin (test complet pe BTC) · /ajutor")
+            tg("Comenzi: /status · /lista · /pauza · /porneste · /inchide · /ajutor\nTeste: /test_ordin [MONEDA|volatil] · /test_lista (cele mai volatile de pe " + MODE + ")")
 
-    def test_order(self):
-        c, steps = "BTC_USDT", []
+    def volatile(self, n):
+        rows = []
+        for t in self.gx.tickers():
+            try:
+                if t["contract"].endswith("_USDT") and float(t.get("volume_24h_quote") or 0) > 0:
+                    rows.append((t["contract"], float(t.get("change_percentage") or 0)))
+            except (KeyError, ValueError):
+                continue
+        rows.sort(key=lambda r: -abs(r[1]))
+        return rows[:n]
+
+    def test_order(self, c="BTC_USDT"):
+        steps = []
         if MODE != "testnet":
             tg("/test_ordin merge doar pe testnet.")
             return
+        if c not in self.available:
+            tg(f"{c} nu există pe {MODE}. Scrie /test_lista ca să vezi ce monede volatile sunt disponibile.")
+            return
         if c in self.st["positions"]:
-            tg("Există deja o poziție BTC a botului; închide-o întâi.")
+            tg(f"Există deja o poziție {c} a botului; închide-o întâi.")
             return
         try:
             info = self.cinfo(c)
             px = self.gx.last(c)
+            cost = info["min"] * info["mult"] * px
+            if cost > self.budget() * 3:
+                tg(f"Ordinul minim pe {c} costă ~{cost:.2f} USDT, prea mult pentru bugetul de test.")
+                return
+            steps.append(f"monedă {c}, preț {fmt(px)}, ordin minim ~{cost:.2f} USDT")
             self.gx.set_leverage(c, 3)
             steps.append("levier 3x izolat ✔")
             self.gx.market_buy(c, info["min"])
