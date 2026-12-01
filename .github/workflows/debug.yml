@@ -1,0 +1,8 @@
+name: debug-contracts
+on: workflow_dispatch
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for c in SPY_USDT EVAA_USDT; do curl -s https://api.gateio.ws/api/v4/futures/usdt/contracts/$c; echo; done
