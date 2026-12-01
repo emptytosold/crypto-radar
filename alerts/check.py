@@ -106,6 +106,13 @@ def telegram(text):
         return False
 
 
+TAG_NAMES = {"A": "Bază", "B": "Revenire", "V": "Volum", "P": "Parabolic"}
+
+
+def TAGS_TXT(tags):
+    return ", ".join(TAG_NAMES.get(t, t) for t in tags)
+
+
 def message(r):
     name = r["contract"].replace("_USDT", "")
     if r["signal"] == "INTRARE":
@@ -132,8 +139,12 @@ def main():
         state = {}
     test = os.environ.get("TEST_MESSAGE") == "1"
 
+    import scan
+    uni, scanned = scan.universe(cfg)
+    print(f"scanner: {scanned} monede analizate, {len(uni)} în listă: " + ", ".join(f"{k}[{''.join(v['tags'])}]" for k, v in uni.items()))
+
     lines, changed = [], False
-    for contract in cfg["watchlist"]:
+    for contract in uni:
         try:
             r = analyse(contract, cfg["rules"], cfg["interval"])
         except Exception as e:
@@ -146,7 +157,8 @@ def main():
         if r["signal"]:
             key = f"{contract}:{r['signal']}"
             if state.get(key) != r["candle"]:  # o singura alerta pe lumanare
-                if telegram(message(r)):
+                tags = uni[contract]["tags"]
+                if telegram(message(r) + (f"\nScanner: {TAGS_TXT(tags)} ({uni[contract]['why']})" if tags else "")):
                     state[key] = r["candle"]
                     changed = True
                 elif not os.environ.get("TELEGRAM_TOKEN"):
