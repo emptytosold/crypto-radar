@@ -1,0 +1,16 @@
+[Unit]
+Description=Crypto Radar - bot de simulare (Gate.io, regula MA30)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/crypto-radar.env
+Environment=RADAR_DATA=/var/lib/crypto-radar
+WorkingDirectory=/opt/crypto-radar
+ExecStart=/usr/bin/python3 /opt/crypto-radar/bot/paper.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

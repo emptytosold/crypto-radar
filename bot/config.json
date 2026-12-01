@@ -1,0 +1,11 @@
+{
+  "mode": "paper",
+  "start_balance_usdt": 50,
+  "risk_per_trade_pct": 1,
+  "max_leverage": 3,
+  "max_open_positions": 2,
+  "daily_loss_limit_pct": 10,
+  "fee_pct": 0.05,
+  "slippage_pct": 0.2,
+  "loop_seconds": 60
+}
