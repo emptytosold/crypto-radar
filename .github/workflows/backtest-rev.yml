@@ -1,0 +1,24 @@
+name: Backtest revenire
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Optimizare Revenire cu verificare
+        env:
+          BT_DAYS: "400"
+        run: python3 backtest/bt_rev.py
+      - name: Salvează raportul
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add backtest/rezultate/raport_revenire.md
+          git commit -m "backtest revenire: raport" || true
+          git pull --rebase -q && git push
