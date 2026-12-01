@@ -7,5 +7,7 @@
   "daily_loss_limit_pct": 10,
   "fee_pct": 0.075,
   "slippage_pct": 0.2,
-  "loop_seconds": 60
+  "loop_seconds": 60,
+  "virtual_balance_cap_usdt": 50,
+  "allow_live": false
 }
