@@ -61,7 +61,7 @@ details{margin-top:16px}summary{font-weight:700;min-height:40px;display:flex;ali
 {
 const API='https://fapi.binance.com',WS='wss://fstream.binance.com/stream?streams=';
 const IVS={'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400};
-const PRE={mexc:[5,10,30,60],binance:[7,25,99]};
+const PRE={mexc:[5,10,30,60],binance:[7,25,99],trend:[20,50,200]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{const v=localStorage.getItem('mon-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mon-'+k,JSON.stringify(v))}catch(e){}}};
@@ -114,7 +114,7 @@ setInterval(render,1000);
 async function loadAll(){
   const g=++gen;closeWS();D={};render();status(false,'Se încarcă…');
   await Promise.all(list.map(async sym=>{
-    try{const [k,t]=await Promise.all([get(`/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=150`),get(`/fapi/v1/ticker/24hr?symbol=${sym}`)]);
+    try{const [k,t]=await Promise.all([get(`/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=260`),get(`/fapi/v1/ticker/24hr?symbol=${sym}`)]);
       if(g!==gen)return;D[sym]={k:k.map(a=>({t:a[0],c:+a[4]})),ch:+t.priceChangePercent}}
     catch(e){if(g===gen)D[sym]={err:`Nu găsesc ${sym} pe Binance Futures (${e.message}).`}}
   }));
@@ -135,7 +135,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)closeWS();e
 
 function ctl(){
   $('ivs').innerHTML=Object.keys(IVS).map(x=>`<button type="button" data-iv="${x}" aria-pressed="${x===iv}">${x}</button>`).join('');
-  $('pre').innerHTML=`<button type="button" data-p="mexc" aria-pressed="${pre==='mexc'}">MEXC 5/10/30/60</button><button type="button" data-p="binance" aria-pressed="${pre==='binance'}">Binance 7/25/99</button>`;
+  $('pre').innerHTML=`<button type="button" data-p="mexc" aria-pressed="${pre==='mexc'}">MEXC 5/10/30/60</button><button type="button" data-p="binance" aria-pressed="${pre==='binance'}">Binance 7/25/99</button><button type="button" data-p="trend" aria-pressed="${pre==='trend'}">Trend 20/50/200</button>`;
 }
 $('ivs').addEventListener('click',e=>{const b=e.target.closest('[data-iv]');if(!b)return;iv=b.dataset.iv;ls.set('iv',iv);ctl();loadAll()});
 $('pre').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;pre=b.dataset.p;ls.set('pre',pre);ctl();render()});

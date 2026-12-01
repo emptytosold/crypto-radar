@@ -95,7 +95,7 @@ details p{font-size:14px;margin:6px 0}
 {
 const API='https://fapi.binance.com',WS='wss://fstream.binance.com/ws/';
 const IVS=['1m','5m','15m','1h','4h','1d','1w'];
-const PRESETS={binance:{name:'Binance 7/25/99',ma:[[7,'#f0b90b'],[25,'#e84dbb'],[99,'#8e6ad8']]},mexc:{name:'MEXC 5/10/30/60',ma:[[5,'#d26bd6'],[10,'#f59a23'],[30,'#5b4cf0'],[60,'#e0445a']]}};
+const PRESETS={binance:{name:'Binance 7/25/99',ma:[[7,'#f0b90b'],[25,'#e84dbb'],[99,'#8e6ad8']]},mexc:{name:'MEXC 5/10/30/60',ma:[[5,'#d26bd6'],[10,'#f59a23'],[30,'#5b4cf0'],[60,'#e0445a']]},trend:{name:'Trend 20/50/200',ma:[[20,'#f59a23'],[50,'#00c2ff'],[200,'#ffffff']]}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{const v=localStorage.getItem('radar-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('radar-'+k,JSON.stringify(v))}catch(e){}}};
