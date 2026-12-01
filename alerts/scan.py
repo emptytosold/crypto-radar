@@ -76,10 +76,23 @@ def all_tickers():
     return out
 
 
+def crypto_contracts():
+    """Doar contracte crypto active: Gate marcheaza actiunile cu contract_type='stocks'."""
+    ok = set()
+    for c in check.get("/contracts", {}):
+        if (c.get("contract_type") or "") == "" and c.get("status", "trading") == "trading" and not c.get("in_delisting"):
+            ok.add(c["name"])
+    return ok
+
+
 def universe(cfg, tickers=None):
     """cfg: {'scanner_tags': [...], 'min_quote_volume': x, 'top_by_volume': n, 'top_by_change': n, 'watchlist': [...]}"""
     tickers = tickers or all_tickers()
-    pool = {k: v for k, v in tickers.items() if k.endswith("_USDT") and not SKIP.match(k) and v["qv"] >= cfg.get("min_quote_volume", 3e6)}
+    try:
+        crypto = crypto_contracts()
+    except Exception:
+        crypto = None  # daca lista nu vine, nu blocam scanarea
+    pool = {k: v for k, v in tickers.items() if k.endswith("_USDT") and not SKIP.match(k) and v["qv"] >= cfg.get("min_quote_volume", 3e6) and (crypto is None or k in crypto)}
     by_vol = sorted(pool, key=lambda k: -pool[k]["qv"])[: cfg.get("top_by_volume", 60)]
     by_ch = sorted(pool, key=lambda k: -pool[k]["ch"])[: cfg.get("top_by_change", 30)]
     watch = [w for w in cfg.get("watchlist", []) if w in tickers]

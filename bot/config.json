@@ -5,7 +5,7 @@
   "max_leverage": 3,
   "max_open_positions": 3,
   "daily_loss_limit_pct": 10,
-  "fee_pct": 0.05,
+  "fee_pct": 0.075,
   "slippage_pct": 0.2,
   "loop_seconds": 60
 }
