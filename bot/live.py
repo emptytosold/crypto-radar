@@ -248,7 +248,7 @@ class Bot:
                     self.close(c, "2 închideri sub MA30")
                 else:
                     ref = self.gx.last(c)
-                    self.move_stop(c, ref * (r["ma30"] * 0.97 / r["close"]))  # stopul urca odata cu MA30
+                    self.move_stop(c, ref * (r["ma30"] * self.acfg["rules"].get("stop_ma_mult", 0.97) / r["close"]))  # stopul urca odata cu MA30
                 continue
             if r["signal"] != "INTRARE" or self.st["paused"] or self.st["halted_today"]:
                 continue

@@ -1,14 +1,17 @@
 {
   "exchange": "gate.io futures USDT",
   "interval": "1h",
-  "watchlist": ["EVAA_USDT", "FIGHT_USDT"],
-  "scanner_tags": ["A", "B", "V", "P"],
+  "strategy": "Revenire · 1h · stop 6% sub MA30, mobil · iesire doar pe stop (singura varianta stabila in backtest)",
+  "watchlist": [],
+  "scanner_tags": ["B"],
   "min_quote_volume": 3000000,
   "top_by_volume": 60,
   "top_by_change": 30,
   "rules": {
     "touch_pct": 3,
     "max_above_ma30_pct": 12,
-    "stop_buffer_pct": 1
+    "stop_buffer_pct": 1,
+    "stop_ma_mult": 0.94,
+    "exit_on_ma30": false
   }
 }

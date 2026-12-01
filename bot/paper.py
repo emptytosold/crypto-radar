@@ -163,7 +163,7 @@ def step(st, cfg, acfg, cache):
             log(f"{c}: close {fmt(r['close'])} MA30 {fmt(r['ma30'])} semnal {r['signal']}")
             pos = st["positions"].get(c)
             if pos:
-                new_stop = max(pos["stop"], r["ma30"] * 0.97)  # stopul urca odata cu MA30
+                new_stop = max(pos["stop"], r["ma30"] * rules.get("stop_ma_mult", 0.97))  # stopul urca odata cu MA30
                 if new_stop > pos["stop"]:
                     pos["stop"] = new_stop
                 if r["signal"] == "IESIRE":

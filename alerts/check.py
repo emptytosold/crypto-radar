@@ -82,11 +82,12 @@ def analyse(contract, rules, interval):
         "close": c[i], "ma5": ma5[i], "ma10": ma10[i], "ma30": ma30[i], "ma60": ma60[i],
         "signal": None,
     }
+    mult = rules.get("stop_ma_mult", 0.97)
     if entry(i):
         stop = min(lo[i - 3:i + 1]) * (1 - rules["stop_buffer_pct"] / 100)
-        stop = min(stop, ma30[i] * 0.97)
+        stop = min(stop, ma30[i] * mult)
         res.update(signal="INTRARE", stop=stop, risk_pct=(c[i] - stop) / c[i] * 100)
-    elif exit_(i):
+    elif rules.get("exit_on_ma30", True) and exit_(i):
         res.update(signal="IESIRE")
     return res
 
@@ -124,7 +125,7 @@ def message(r):
             f"Mărime: (cont × 1%) / (preț − stop). Verifică graficul în Radar. Nu e sfat financiar."
         )
     return (
-        f"🔴 Regula MA30: {name} IEȘIRE / NU INTRA (1h, Gate.io)\n"
+        f"🔴 Regula MA30: {name} SLĂBIRE (1h, Gate.io)\n"
         f"A închis de 2 ori sub MA30 ({fmt(r['ma30'])}). Preț {fmt(r['close'])}\n"
         f"Următorul suport: MA60 {fmt(r['ma60'])}"
     )
