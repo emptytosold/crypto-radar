@@ -1,0 +1,40 @@
+name: Alerte MA30
+
+on:
+  schedule:
+    - cron: "4,14,24,34,44,54 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Trimite un mesaj de test pe Telegram"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verifică regula pe Gate.io
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_MESSAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '0' }}
+        run: python3 alerts/check.py
+      - name: Salvează alertele trimise
+        run: |
+          if [ -n "$(git status --porcelain alerts/state.json)" ]; then
+            git config user.name "radar-bot"
+            git config user.email "radar-bot@users.noreply.github.com"
+            git add alerts/state.json
+            git commit -m "alerte: stare actualizata"
+            git push
+          fi

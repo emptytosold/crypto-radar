@@ -1,0 +1,10 @@
+{
+  "exchange": "gate.io futures USDT",
+  "interval": "1h",
+  "watchlist": ["EVAA_USDT", "FIGHT_USDT"],
+  "rules": {
+    "touch_pct": 3,
+    "max_above_ma30_pct": 12,
+    "stop_buffer_pct": 1
+  }
+}
