@@ -1,0 +1,33 @@
+name: Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Câte zile de istoric (max ~33 pentru 5m)"
+        default: "30"
+      top:
+        description: "Câte monede după volum"
+        default: "40"
+
+permissions:
+  contents: write
+
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rulează backtest-ul
+        env:
+          BT_DAYS: ${{ inputs.days }}
+          BT_TOP: ${{ inputs.top }}
+        run: python3 backtest/bt.py
+      - name: Salvează raportul
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add backtest/rezultate/raport.md
+          git commit -m "backtest: raport nou" || true
+          git pull --rebase -q && git push
