@@ -3,6 +3,7 @@
 Cheile vin DOAR din variabile de mediu de pe server; nu sunt in cod sau in GitHub.
 """
 import hashlib
+import math
 import hmac
 import json
 import time
@@ -109,6 +110,30 @@ class Gate:
         res = self._req("GET", "/futures/usdt/position_close", {"contract": c, "limit": 1})
         return res[0] if res else None
 
+    # --- spot ---
+    def spot_pairs(self):
+        return {x["id"] for x in self._req("GET", "/spot/currency_pairs", signed=False) if x.get("trade_status", "tradable") == "tradable"}
+
+    def spot_pair(self, p):
+        return self._req("GET", f"/spot/currency_pairs/{p}", signed=False)
+
+    def spot_last(self, p):
+        return float(self._req("GET", "/spot/tickers", {"currency_pair": p}, signed=False)[0]["last"])
+
+    def spot_balances(self):
+        out = {}
+        for a in self._req("GET", "/spot/accounts"):
+            out[a["currency"]] = float(a.get("available") or 0) + float(a.get("locked") or 0)
+        return out
+
+    def spot_market_buy(self, p, usdt, tag="t-radar-ma50"):
+        # la cumparare market, amount = suma in USDT
+        return self._req("POST", "/spot/orders", body={"currency_pair": p, "type": "market", "side": "buy", "amount": f"{usdt:.2f}", "time_in_force": "ioc", "text": tag})
+
+    def spot_market_sell(self, p, base_amount_str, tag="t-radar-ma50"):
+        # la vanzare market, amount = cantitatea de moneda
+        return self._req("POST", "/spot/orders", body={"currency_pair": p, "type": "market", "side": "sell", "amount": base_amount_str, "time_in_force": "ioc", "text": tag})
+
 
 def round_to(price, step):
     step = float(step)
@@ -116,3 +141,8 @@ def round_to(price, step):
         return price
     decimals = max(0, len(f"{step:.12f}".rstrip("0").split(".")[1]) if "." in f"{step:.12f}".rstrip("0") else 0)
     return round(round(price / step) * step, decimals)
+
+
+def floor_dec(x, decimals):
+    f = 10 ** int(decimals)
+    return f"{math.floor(x * f) / f:.{int(decimals)}f}"

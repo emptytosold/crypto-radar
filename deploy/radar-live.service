@@ -1,0 +1,17 @@
+[Unit]
+Description=Crypto Radar - bot de executie pe Gate.io REAL (bani reali)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/crypto-radar.env
+Environment=RADAR_MODE=live
+Environment=RADAR_DATA=/var/lib/crypto-radar
+WorkingDirectory=/opt/crypto-radar
+ExecStart=/usr/bin/python3 /opt/crypto-radar/bot/live.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

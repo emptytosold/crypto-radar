@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "bot"))
 import check  # noqa: E402
 import scan  # noqa: E402
 import ma50  # noqa: E402
-from gate import Gate, GateError, round_to  # noqa: E402
+from gate import Gate, GateError, floor_dec, round_to  # noqa: E402
 
 MODE = os.environ.get("RADAR_MODE", "testnet")
 DATA = os.environ.get("RADAR_DATA", "/var/lib/crypto-radar")
@@ -103,6 +103,7 @@ class Bot:
         self.gx = Gate(MODE, os.environ.get(f"{pre}_KEY"), os.environ.get(f"{pre}_SECRET"))
         self.st = load(STATE, None) or {"positions": {}, "paused": False, "day": "", "day_start_equity": None, "halted_today": False, "tg_offset": 0, "universe": {}, "last_hour": None}
         self.st.setdefault("trend", {"day": None, "positions": {}})
+        self.st.setdefault("spot", {"held": {}})
         self.available = set()
         self.info = {}
 
@@ -252,7 +253,7 @@ class Bot:
                     ref = self.gx.last(c)
                     self.move_stop(c, ref * (r["ma30"] * self.acfg["rules"].get("stop_ma_mult", 0.97) / r["close"]))  # stopul urca odata cu MA30
                 continue
-            if r["signal"] != "INTRARE" or self.st["paused"] or self.st["halted_today"]:
+            if r["signal"] != "INTRARE" or self.st["paused"] or self.st["halted_today"] or not self.cfg.get("revenire_enabled", True):
                 continue
             if c not in self.available:
                 log(f"{c}: semnal INTRARE, dar contractul nu există pe {MODE}")
@@ -346,6 +347,108 @@ class Bot:
         self.st["trend"]["day"] = day
         tg("📅 MA50 · verificare zilnică\n" + "\n".join(lines) + (f"\nNu există pe {MODE}: {', '.join(missing)}" if missing else ""))
 
+    # ---------- regula MA50 pe SPOT (fara levier, 4 parti egale) ----------
+    def spot_equity(self):
+        bal = self.gx.spot_balances()
+        eq = bal.get("USDT", 0.0)
+        for p in self.st["spot"]["held"]:
+            base = p.split("_")[0]
+            if bal.get(base):
+                eq += bal[base] * self.gx.spot_last(p)
+        cap = self.trend_cfg().get("spot_budget_usdt")
+        return (min(eq, cap) if cap else eq), bal
+
+    def spot_open(self, p, slot):
+        bal = self.gx.spot_balances()
+        base = p.split("_")[0]
+        usdt = min(slot, bal.get("USDT", 0.0) * 0.995)
+        info = self.gx.spot_pair(p)
+        if usdt < float(info.get("min_quote_amount") or 1):
+            tg(f"📅 MA50 spot · {p}: suma ({usdt:.2f} USDT) e sub minimul ordinului, sar peste.")
+            return
+        before = bal.get(base, 0.0)
+        self.gx.spot_market_buy(p, usdt)
+        time.sleep(2)
+        got = self.gx.spot_balances().get(base, 0.0) - before
+        if got <= 0:
+            tg(f"❗ MA50 spot · cumpărarea {p} nu s-a executat.")
+            return
+        px = usdt / got
+        self.st["spot"]["held"][p] = {"amount": got, "entry": px, "usdt": usdt, "opened": datetime.now().isoformat(timespec="minutes")}
+        tg(f"📅 MA50 spot · 🟢 CUMPĂRAT {base}\n{got:.8g} {base} pentru ~{usdt:.2f} USDT (preț mediu ~{fmt(px)})\nFără levier. Ieșire automată la o închidere zilnică sub MA50.")
+
+    def spot_close(self, p, reason):
+        h = self.st["spot"]["held"].get(p)
+        base = p.split("_")[0]
+        info = self.gx.spot_pair(p)
+        avail = self.gx.spot_balances().get(base, 0.0)
+        qty = min(avail, h["amount"]) if h else avail
+        amt = floor_dec(qty, info.get("amount_precision", 6))
+        if float(amt) <= 0 or float(amt) < float(info.get("min_base_amount") or 0):
+            self.st["spot"]["held"].pop(p, None)
+            tg(f"📅 MA50 spot · {base}: nimic de vândut (sold {avail:.8g}).")
+            return
+        before = self.gx.spot_balances().get("USDT", 0.0)
+        self.gx.spot_market_sell(p, amt)
+        time.sleep(2)
+        got = self.gx.spot_balances().get("USDT", 0.0) - before
+        pnl = got - h["usdt"] if h else None
+        self.st["spot"]["held"].pop(p, None)
+        record([p, h["opened"] if h else "", h["entry"] if h else "", amt, "", datetime.now().isoformat(timespec="minutes"), "MA50 spot: " + reason, round(pnl, 4) if pnl is not None else ""])
+        tg(f"📅 MA50 spot · 🔴 VÂNDUT {base} ({reason})\n{amt} {base} → ~{got:.2f} USDT" + (f" · rezultat {pnl:+.2f} USDT" if pnl is not None else ""))
+
+    def daily_spot(self):
+        tc = self.trend_cfg()
+        now = time.time()
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        if self.st["trend"]["day"] == day or now % 86400 < 300:
+            return
+        pairs = self.gx.spot_pairs()
+        coins = [c for c in tc.get("coins", []) if c in pairs]
+        eq, _ = self.spot_equity()
+        slot = eq / max(1, len(tc.get("coins", [])))
+        lines = []
+        for p in coins:
+            try:
+                s = ma50.state(p)
+            except Exception as e:
+                lines.append(f"{p}: eroare date ({e})")
+                continue
+            if not s:
+                continue
+            has = p in self.st["spot"]["held"]
+            try:
+                if s["above"] and not has:
+                    self.spot_open(p, slot)
+                elif not s["above"] and has:
+                    self.spot_close(p, "închidere sub MA50")
+            except Exception as e:
+                tg(f"❗ MA50 spot · {p}: eroare la ordin ({e})")
+            lines.append(f"{p.split('_')[0]}: {'peste' if s['above'] else 'sub'} MA50 ({s['dist']:+.1f}%) · {'deținut' if p in self.st['spot']['held'] else 'USDT'}")
+        missing = [c for c in tc.get("coins", []) if c not in pairs]
+        self.st["trend"]["day"] = day
+        tg("📅 MA50 spot · verificare zilnică · capital ~" + f"{eq:.2f} USDT\n" + "\n".join(lines) + (f"\nNu există pe spot {MODE}: {', '.join(missing)}" if missing else ""))
+
+    def test_spot(self):
+        p, base = "BTC_USDT", "BTC"
+        try:
+            b0 = self.gx.spot_balances()
+            if b0.get("USDT", 0) < 6:
+                tg(f"🧰 TEST SPOT: ai doar {b0.get('USDT',0):.2f} USDT pe spot ({MODE}).")
+                return
+            self.gx.spot_market_buy(p, 5, "t-radar-test")
+            time.sleep(2)
+            got = self.gx.spot_balances().get(base, 0) - b0.get(base, 0)
+            assert got > 0, "cumpărarea nu s-a executat"
+            info = self.gx.spot_pair(p)
+            amt = floor_dec(got, info.get("amount_precision", 6))
+            self.gx.spot_market_sell(p, amt, "t-radar-test")
+            time.sleep(2)
+            b2 = self.gx.spot_balances()
+            tg(f"🧰 TEST SPOT REUȘIT ({MODE})\ncumpărat {got:.8g} BTC cu 5 USDT ✔\nvândut {amt} BTC ✔\nUSDT: {b0.get('USDT',0):.2f} → {b2.get('USDT',0):.2f} (diferența = comisioane + spread)")
+        except Exception as e:
+            tg(f"🧰 TEST SPOT EȘUAT ({MODE}): {e}\nVerifică dacă cheia API are permisiunea Spot Trade.")
+
     def trend_reconcile(self):
         for c in list(self.st["trend"]["positions"]):
             if int(self.gx.position(c).get("size", 0)) == 0:
@@ -372,7 +475,9 @@ class Bot:
                 lines.append(f"{c}: {p['size']} contr. de la {fmt(p['entry'])} · stop {fmt(p['stop'])} · acum {fmt(self.gx.last(c))}")
             for c, p in self.st["trend"]["positions"].items():
                 lines.append(f"MA50 · {c}: {p['size']} contr. de la {fmt(p['entry'])} · acum {fmt(self.gx.last(c))}")
-            if not self.st["positions"] and not self.st["trend"]["positions"]:
+            for p, h in self.st["spot"]["held"].items():
+                lines.append(f"MA50 spot · {p.split('_')[0]}: {h['amount']:.8g} de la ~{fmt(h['entry'])} · acum {fmt(self.gx.spot_last(p))}")
+            if not self.st["positions"] and not self.st["trend"]["positions"] and not self.st["spot"]["held"]:
                 lines.append("Nicio poziție deschisă.")
             tg("\n".join(lines))
         elif cmd.startswith("/lista"):
@@ -388,6 +493,8 @@ class Bot:
             for c in list(self.st["positions"]):
                 self.close(c, "închis manual")
             tg("Toate pozițiile botului au fost închise.")
+        elif cmd.startswith("/test_spot"):
+            self.test_spot()
         elif cmd.startswith("/test_lista"):
             tg("Cele mai volatile pe " + MODE + " (24h):\n" + "\n".join(f"{c}: {ch:+.1f}%" for c, ch in self.volatile(10)))
         elif cmd.startswith("/test_ordin"):
@@ -400,7 +507,7 @@ class Bot:
                 c = arg if arg.endswith("_USDT") else arg.replace("USDT", "") + "_USDT"
             self.test_order(c)
         elif cmd.startswith("/ajutor") or cmd.startswith("/start"):
-            tg("Comenzi: /status · /lista · /pauza · /porneste · /inchide · /ajutor\nTeste: /test_ordin [MONEDA|volatil] · /test_lista (cele mai volatile de pe " + MODE + ")")
+            tg("Comenzi: /status · /lista · /pauza · /porneste · /inchide · /ajutor\nTeste: /test_spot · /test_ordin [MONEDA|volatil] · /test_lista (cele mai volatile de pe " + MODE + ")")
 
     def volatile(self, n):
         rows = []
@@ -473,7 +580,10 @@ class Bot:
                 self.reconcile()
                 self.trend_reconcile()
                 self.hourly()
-                self.daily_trend()
+                if self.trend_cfg().get("market") == "spot":
+                    self.daily_spot()
+                else:
+                    self.daily_trend()
                 save(STATE, self.st)
             except Exception:
                 log(traceback.format_exc())

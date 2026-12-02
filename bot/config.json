@@ -19,6 +19,9 @@
       "UNI_USDT"
     ],
     "ma": 50,
-    "disaster_stop_pct": 30
-  }
+    "disaster_stop_pct": 30,
+    "market": "spot",
+    "spot_budget_usdt": 50
+  },
+  "revenire_enabled": true
 }
