@@ -1,0 +1,24 @@
+name: Predictie multi-timeframe
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Biblioteci
+        run: pip install -q numpy scikit-learn
+      - name: Rulează modelul
+        run: python3 backtest/bt_mtf.py
+      - name: Salvează raportul
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add backtest/rezultate/raport_mtf.md
+          git commit -m "mtf: raport" || true
+          git pull --rebase -q && git push
