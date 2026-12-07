@@ -13,7 +13,8 @@ Date publice Binance Futures. Nu e sfat financiar.
 - crestere brusca pe 1h: cel putin +8% intr-o ora, cu volum de 3x peste medie.
 
 Monedele din `watchlist` primesc toate incrucisarile, in ambele sensuri, si miscarile bruste de la 5%, in ambele sensuri.
-Mesajele pe zilnic si incheierile vin fara sunet. Setarile sunt in `alerts/config.json`, la `trend`.
+Cu sunet vin doar miscarile bruste si incrucisarile de pe 4h ale monedelor din watchlist; restul ajung fara sunet.
+Setarile sunt in `alerts/config.json`, la `trend`.
 
 Ce a urmat dupa aceste semnale in 13 luni, pe toate monedele: `backtest/rezultate/raport_incrucisari.md`.
 Ce alerte ar fi venit in ultimele zile: Actions > "Semnale Trend - reluare".

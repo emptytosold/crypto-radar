@@ -53,6 +53,8 @@ DEFAULTS = {
     "spike_pause_hours": 6,
     "spike_max_age_min": 120,
     "digest_over": 1,               # peste atatea semnale de acelasi fel pe aceeasi lumanare: un singur mesaj cu lista
+    # ce vine cu sunet: miscarile bruste si incrucisarile de pe 4h ale monedelor din watchlist; restul ajung fara sunet
+    "sound": {"spike": True, "cross_watch": True, "cross_market": False, "daily": False, "closures": False},
 }
 # Ce a urmat in testul pe 13 luni (raport_incrucisari.md), spus pe scurt in fiecare alerta.
 NOTES = {
@@ -387,10 +389,21 @@ def msg_spike(cn, ev, now, btc):
     return "\n".join(lines)
 
 
+def is_silent(tcfg, kind, tf, watch=False, closure=False):
+    s = dict(DEFAULTS["sound"], **(tcfg.get("sound") or {}))
+    if kind in ("PUMP", "DUMP"):
+        return not s["spike"]
+    if closure:
+        return not s["closures"]
+    if tf == "1d":
+        return not s["daily"]
+    return not s["cross_watch" if watch else "cross_market"]
+
+
 def build_messages(picked, tcfg, now, btc=None, qv=None):
     """picked: [(cn, cheie, eveniment)]. Intoarce [(text, [(cn, cheie, eveniment), ...], fara_sunet)].
 
-    Fara sunet: incheierile de semnal si tot ce e pe zilnic (vin noaptea, la 02:00, si nu sunt urgente).
+    Cu sunet vin (implicit) doar miscarile bruste si incrucisarile de pe 4h ale monedelor din watchlist; vezi "sound".
     Monedele din watchlist au mereu mesajul lor; celelalte, cand sunt mai multe pe aceeasi lumanare, vin intr-o lista.
     """
     qv = qv or {}
@@ -406,13 +419,13 @@ def build_messages(picked, tcfg, now, btc=None, qv=None):
         head = f"📉 {'Semnal încheiat' if len(items) == 1 else 'Semnale încheiate'} ({tf_txt(tf)}): MA20 a coborât înapoi sub MA50"
         rows = [f"• {nm(cn)}: {since_txt(ev)}, din {ro_time(ev['since']['t'])}" for cn, key, ev in sorted(items, key=liq)]
         tail = [NOTES[("DOWN", tf)]] if ("DOWN", tf) in NOTES else []
-        msgs.append(("\n".join([head] + rows[:20] + tail), items, True))
+        msgs.append(("\n".join([head] + rows[:20] + tail), items, is_silent(tcfg, "DOWN", tf, closure=True)))
     for (kind, tf, _), group in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][0])):
         items = [it for it in group if not it[2].get("watch")]
         single = [it for it in group if it[2].get("watch")] + (items if len(items) <= tcfg["digest_over"] else [])
         for cn, key, ev in single:
             text = msg_cross(cn, ev, now) if kind in ("UP", "DOWN") else msg_spike(cn, ev, now, btc)
-            msgs.append((text, [(cn, key, ev)], tf == "1d"))
+            msgs.append((text, [(cn, key, ev)], is_silent(tcfg, kind, tf, ev.get("watch"))))
         if len(items) <= tcfg["digest_over"]:
             continue
         ev0 = items[0][2]
@@ -430,7 +443,7 @@ def build_messages(picked, tcfg, now, btc=None, qv=None):
             tail += ([NOTES["PUMP"]] if up else []) + [END]
         more = len(rows) - 15
         text = "\n".join([head, when_txt(ev0, now)] + rows[:15] + ([f"… și încă {more}"] if more > 0 else []) + tail)
-        msgs.append((text, items, tf == "1d"))
+        msgs.append((text, items, is_silent(tcfg, kind, tf)))
     return msgs
 
 
