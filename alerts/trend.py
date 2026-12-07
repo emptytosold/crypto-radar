@@ -246,6 +246,7 @@ def analyse(contract, tcfg, now, fetcher=fetch, watch=None):
         res["error"] = "date vechi (ultima lumânare închisă acum %s)" % dur(now - hourly[-1][0] - H)
         return res
     res["price"] = hourly[-1][4]
+    res["h1_t"] = hourly[-1][0]
     res["h1"] = (hourly[-1][4] / hourly[-2][4] - 1) * 100
     vavg = sum(x[5] for x in hourly[-25:-1]) / 24
     res["h1_vx"] = hourly[-1][5] / vavg if vavg else 0
@@ -381,12 +382,19 @@ def msg_spike(cn, ev, now, btc):
     lines = [f"{'⚡ Creștere' if up else '🔻 Scădere'} bruscă: {nm(cn)} {ev['pct']:+.1f}% într-o oră (1h, Gate.io)",
              f"Preț {check.fmt(ev['price'])} · volum {ev['vx']:.1f}× media pe 24h · de obicei se mișcă ~{ev['usual']:.1f}% pe oră",
              when_txt(ev, now)]
-    if btc is not None and abs(btc) >= 1.5 and cn != "BTC_USDT":
-        lines.append(f"BTC în aceeași oră: {btc:+.1f}% (mișcare de piață).")
+    if btc_note(btc, ev) and cn != "BTC_USDT":
+        lines.append(btc_note(btc, ev))
     if up:
         lines.append(NOTES["PUMP"])
     lines.append(END)
     return "\n".join(lines)
+
+
+def btc_note(btc, ev):
+    """btc = (inceputul ultimei ore inchise, miscarea BTC in ea). Nota apare doar daca e aceeasi ora cu semnalul."""
+    if btc and btc[0] == ev["t"] and abs(btc[1]) >= 1.5:
+        return f"BTC în aceeași oră: {btc[1]:+.1f}% (mișcare de piață)."
+    return None
 
 
 def is_silent(tcfg, kind, tf, watch=False, closure=False):
@@ -439,7 +447,7 @@ def build_messages(picked, tcfg, now, btc=None, qv=None):
             head = f"{'⚡ Creșteri' if up else '🔻 Scăderi'} bruște la {n_txt(len(items), 'monede')} (1h, Gate.io)"
             rows = [f"• {nm(cn)} {ev['pct']:+.1f}% · volum {ev['vx']:.1f}× · preț {check.fmt(ev['price'])}"
                     for cn, key, ev in sorted(items, key=lambda it: -abs(it[2]["pct"]))]
-            tail = [f"BTC în aceeași oră: {btc:+.1f}% (mișcare de piață)."] if btc is not None and abs(btc) >= 1.5 else []
+            tail = [btc_note(btc, ev0)] if btc_note(btc, ev0) else []
             tail += ([NOTES["PUMP"]] if up else []) + [END]
         more = len(rows) - 15
         text = "\n".join([head, when_txt(ev0, now)] + rows[:15] + ([f"… și încă {more}"] if more > 0 else []) + tail)
@@ -481,7 +489,11 @@ def status_text(results, watch, tcfg, n, where, recent=None):
         lines.append(" · ".join(parts))
     if recent:
         lines += ["", "Semnale apărute deja în ultimele ore (de acum vin separat, pe măsură ce apar):"] + recent_lines(recent)
-    lines += ["", "Primești mesaj doar când apare un semnal nou. Nu e sfat financiar."]
+    lines.append("")
+    if dict(DEFAULTS["sound"], **(tcfg.get("sound") or {})) == DEFAULTS["sound"]:
+        mine = f" și încrucișările de pe 4h la {', '.join(nm(w) for w in watch)}" if watch else ""
+        lines.append(f"Cu sunet vin creșterile bruște{mine}. Restul pieței, zilnicul și încheierile de semnal ajung fără sunet.")
+    lines.append("Primești mesaj doar când apare un semnal nou. Nu e sfat financiar.")
     return "\n".join(lines)
 
 
@@ -535,7 +547,7 @@ def dispatch(results, state, tcfg, watch, now, dry=False, send=None, qv=None):
             okey = f"{r['contract']}:{tf}"
             if okey in state["open"] and v and not v["up"] and not any(e["kind"] == "DOWN" and e["tf"] == tf for e in r["events"]) and not dry:
                 del state["open"][okey]
-    btc = next((r.get("h1") for r in results if r["contract"] == "BTC_USDT" and not r.get("error")), None)
+    btc = next(((r["h1_t"], r["h1"]) for r in results if r["contract"] == "BTC_USDT" and not r.get("error")), None)
     sent = failed = 0
     messages = build_messages(picked, tcfg, now, btc, qv)
     for text, items, silent in messages:
