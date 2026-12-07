@@ -92,12 +92,16 @@ def analyse(contract, rules, interval):
     return res
 
 
-def telegram(text):
+def telegram(text, silent=False):
+    """silent=True: mesajul ajunge fara sunet (pentru lucruri care nu sunt urgente)."""
     token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
         print("[telegram] secretele lipsesc, mesajul doar in log:\n" + text)
         return False
-    data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "true"}).encode()
+    fields = {"chat_id": chat, "text": text, "disable_web_page_preview": "true"}
+    if silent:
+        fields["disable_notification"] = "true"
+    data = urllib.parse.urlencode(fields).encode()
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
     try:
         with urllib.request.urlopen(req, timeout=20) as r:

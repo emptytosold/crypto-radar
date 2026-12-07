@@ -52,15 +52,15 @@ DEFAULTS = {
     "spike_volume_x": 3.0,          # volumul lumanarii fata de media ultimelor 24h
     "spike_pause_hours": 6,
     "spike_max_age_min": 120,
-    "digest_over": 3,               # peste atatea semnale de acelasi fel intr-o verificare: un singur mesaj cu lista
+    "digest_over": 1,               # peste atatea semnale de acelasi fel pe aceeasi lumanare: un singur mesaj cu lista
 }
 # Ce a urmat in testul pe 13 luni (raport_incrucisari.md), spus pe scurt in fiecare alerta.
 NOTES = {
-    ("UP", "4h"): "În testul pe 13 luni, cam 4 din 10 astfel de semnale erau pe plus după 3 zile, la fel ca într-un moment oarecare; câștigul a venit din puținele care au pornit tare.",
-    ("UP", "1d"): "În testul pe 13 luni, doar 1 din 3 era pe plus după 7 zile, dar cele reușite au fost mari.",
-    ("UP", "1h"): "În testul pe 13 luni, pe 1h semnalul nu a fost mai bun decât un moment oarecare.",
-    ("DOWN", "1d"): "În testul pe 13 luni, după acest semnal prețul era mai jos peste 7 zile în 7 cazuri din 10.",
-    "PUMP": "Semnal de atenție, nu de cumpărare: în testul pe 13 luni, după 24h prețul era mai jos în 2 cazuri din 3, iar în aproape jumătate a urcat întâi încă 10% (nici short-ul nu e sigur).",
+    ("UP", "4h"): "Reper din test (13 luni): cam 4 din 10 erau pe plus după 3 zile, la fel ca într-un moment oarecare; câștigul a venit din puținele care au pornit tare.",
+    ("UP", "1d"): "Reper din test (13 luni): doar 1 din 3 era pe plus după 7 zile, dar cele reușite au fost mari.",
+    ("UP", "1h"): "Reper din test (13 luni): pe 1h semnalul nu a fost mai bun decât un moment oarecare.",
+    ("DOWN", "1d"): "Reper din test (13 luni): după 7 zile prețul era în medie cu 6% mai jos (într-o săptămână oarecare: cu 2%).",
+    "PUMP": "Reper din test (13 luni): după 24h prețul era mai jos în 2 cazuri din 3, dar în aproape jumătate a urcat întâi încă 10%. E semnal de atenție, nu de cumpărare și nici de short.",
 }
 END = "Verifică graficul în Radar (Trend 20/50/200). Nu e sfat financiar."
 ORDER = [("UP", "4h"), ("DOWN", "4h"), ("UP", "1d"), ("DOWN", "1d"), ("PUMP", "1h"), ("DUMP", "1h")]
@@ -388,7 +388,11 @@ def msg_spike(cn, ev, now, btc):
 
 
 def build_messages(picked, tcfg, now, btc=None, qv=None):
-    """picked: [(cn, cheie, eveniment)]. Intoarce [(text, [(cn, cheie, eveniment), ...])]."""
+    """picked: [(cn, cheie, eveniment)]. Intoarce [(text, [(cn, cheie, eveniment), ...], fara_sunet)].
+
+    Fara sunet: incheierile de semnal si tot ce e pe zilnic (vin noaptea, la 02:00, si nu sunt urgente).
+    Monedele din watchlist au mereu mesajul lor; celelalte, cand sunt mai multe pe aceeasi lumanare, vin intr-o lista.
+    """
     qv = qv or {}
     liq = lambda it: -qv.get(it[0], 0)  # noqa: E731
     msgs, groups, closures = [], {}, {}
@@ -402,12 +406,14 @@ def build_messages(picked, tcfg, now, btc=None, qv=None):
         head = f"📉 {'Semnal încheiat' if len(items) == 1 else 'Semnale încheiate'} ({tf_txt(tf)}): MA20 a coborât înapoi sub MA50"
         rows = [f"• {nm(cn)}: {since_txt(ev)}, din {ro_time(ev['since']['t'])}" for cn, key, ev in sorted(items, key=liq)]
         tail = [NOTES[("DOWN", tf)]] if ("DOWN", tf) in NOTES else []
-        msgs.append(("\n".join([head] + rows[:20] + tail), items))
-    for (kind, tf, _), items in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][0])):
+        msgs.append(("\n".join([head] + rows[:20] + tail), items, True))
+    for (kind, tf, _), group in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][0])):
+        items = [it for it in group if not it[2].get("watch")]
+        single = [it for it in group if it[2].get("watch")] + (items if len(items) <= tcfg["digest_over"] else [])
+        for cn, key, ev in single:
+            text = msg_cross(cn, ev, now) if kind in ("UP", "DOWN") else msg_spike(cn, ev, now, btc)
+            msgs.append((text, [(cn, key, ev)], tf == "1d"))
         if len(items) <= tcfg["digest_over"]:
-            for cn, key, ev in items:
-                text = msg_cross(cn, ev, now) if kind in ("UP", "DOWN") else msg_spike(cn, ev, now, btc)
-                msgs.append((text, [(cn, key, ev)]))
             continue
         ev0 = items[0][2]
         if kind in ("UP", "DOWN"):
@@ -424,7 +430,7 @@ def build_messages(picked, tcfg, now, btc=None, qv=None):
             tail += ([NOTES["PUMP"]] if up else []) + [END]
         more = len(rows) - 15
         text = "\n".join([head, when_txt(ev0, now)] + rows[:15] + ([f"… și încă {more}"] if more > 0 else []) + tail)
-        msgs.append((text, items))
+        msgs.append((text, items, tf == "1d"))
     return msgs
 
 
@@ -518,11 +524,12 @@ def dispatch(results, state, tcfg, watch, now, dry=False, send=None, qv=None):
                 del state["open"][okey]
     btc = next((r.get("h1") for r in results if r["contract"] == "BTC_USDT" and not r.get("error")), None)
     sent = failed = 0
-    for text, items in build_messages(picked, tcfg, now, btc, qv):
+    messages = build_messages(picked, tcfg, now, btc, qv)
+    for text, items, silent in messages:
         if dry:
-            print("[probă] s-ar trimite:\n" + text + "\n", flush=True)
+            print(f"[probă] s-ar trimite{' (fără sunet)' if silent else ''}:\n" + text + "\n", flush=True)
             continue
-        if send(text):
+        if (check.telegram(text, silent=True) if silent and send is check.telegram else send(text)):
             sent += 1
             for cn, key, ev in items:
                 mark(state, cn, key, ev)
@@ -530,7 +537,7 @@ def dispatch(results, state, tcfg, watch, now, dry=False, send=None, qv=None):
             failed += 1
     prune(state, now)
     return {"results": results, "picked": picked, "sent": sent, "failed": failed, "watch": watch, "tcfg": tcfg,
-            "errors": [r for r in results if r.get("error")]}
+            "errors": [r for r in results if r.get("error")], "messages": [(text, silent) for text, items, silent in messages]}
 
 
 def where_txt():
@@ -552,7 +559,7 @@ def first_run(results, state, tcfg, watch, now, send):
     else:
         failed = 1
     return {"results": results, "picked": picked, "sent": sent, "failed": failed, "watch": watch, "tcfg": tcfg,
-            "errors": [r for r in results if r.get("error")]}
+            "errors": [r for r in results if r.get("error")], "messages": []}
 
 
 def scan_once(cfg, state, now=None, dry=False, fetcher=fetch, send=None, tickers=None):
@@ -626,27 +633,30 @@ def replay(days, variants=None, cfg=None, fetcher=fetch, end=None, show=14):
             res = [dict(r, events=[e for e in r["events"] if e["tf"] in tcfg["cross_intervals"] or e["kind"] in ("PUMP", "DUMP")],
                         views={k: v for k, v in r["views"].items() if k in tcfg["cross_intervals"]}) for r in results]
             # prima verificare e "pornirea": semnalele vechi intra in mesajul de pornire si nu se numara
-            out = dispatch(res, state, tcfg, watch, now, send=lambda text, m=msgs, t=now: text.startswith("✅") or m.append((t, text)) or True, qv=qv)
+            out = dispatch(res, state, tcfg, watch, now, send=lambda text: True, qv=qv)
+            msgs += [(now, text, silent) for text, silent in out["messages"]]
             for cn, key, ev in out["picked"] if hb > start else []:
                 k = (ev["kind"], ev["tf"])
                 counts[k] = counts.get(k, 0) + 1
     print(f"\nReluare pe {days} zile · {len(cands)} monede (universul de azi) · watchlist: {', '.join(nm(w) for w in watch) or '–'}\n")
-    print("| Variantă | mesaje/zi | cele mai multe într-o zi | zile fără niciun mesaj | " + " | ".join(f"{k} {tf}" for k, tf in ORDER) + " |")
-    print("|---|---|---|---|" + "---|" * len(ORDER))
+    print("| Variantă | mesaje/zi | din care cu sunet | cele mai multe cu sunet într-o zi | zile fără niciun mesaj | " + " | ".join(f"{k} {tf}" for k, tf in ORDER) + " |")
+    print("|---|---|---|---|---|" + "---|" * len(ORDER))
     for name, tcfg, state, msgs, counts in runs:
-        per_day = {}
-        for t, _ in msgs:
-            per_day[ro_time(t, "%d.%m")] = per_day.get(ro_time(t, "%d.%m"), 0) + 1
-        print(f"| {name} | {len(msgs) / days:.1f} | {max(per_day.values()) if per_day else 0} | {max(0, days - len(per_day))} | " + " | ".join(str(counts.get(k, 0)) for k in ORDER) + " |")
+        per_day, loud = {}, {}
+        for t, _, silent in msgs:
+            d = ro_time(t, "%d.%m")
+            per_day[d] = per_day.get(d, 0) + 1
+            loud[d] = loud.get(d, 0) + (0 if silent else 1)
+        print(f"| {name} | {len(msgs) / days:.1f} | {sum(loud.values()) / days:.1f} | {max(loud.values()) if loud else 0} | {max(0, days - len(per_day))} | " + " | ".join(str(counts.get(k, 0)) for k in ORDER) + " |")
     name, tcfg, state, msgs, counts = runs[0]
     print(f"\n===== Mesajele din ultimele {min(days, show)} zile cu „{name}” =====\n")
-    for t, text in msgs:
+    for t, text, silent in msgs:
         if t >= end - min(days, show) * 86400:
-            print(f"--- {ro_time(t)} ---\n{text}\n")
+            print(f"--- {ro_time(t)}{' (fără sunet)' if silent else ''} ---\n{text}\n")
     print("===== Monedele din watchlist, toate mesajele din perioadă =====\n")
-    for t, text in msgs:
+    for t, text, silent in msgs:
         if any(f" {nm(w)} " in text.split("\n")[0] or f"• {nm(w)}" in text for w in watch):
-            print(f"--- {ro_time(t)} ---\n{text}\n")
+            print(f"--- {ro_time(t)}{' (fără sunet)' if silent else ''} ---\n{text}\n")
     return runs
 
 
