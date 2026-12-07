@@ -1,10 +1,6 @@
 name: Backtest incrucisari MA20-MA50
 
-on:
-  workflow_dispatch:
-  push:
-    branches: ["claude/semnale-trend"]
-    paths: ["backtest/bt_cross.py", ".github/workflows/backtest-cross.yml"]
+on: workflow_dispatch
 
 permissions:
   contents: write

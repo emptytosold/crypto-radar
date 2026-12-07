@@ -11,9 +11,6 @@ on:
         description: "Compară și cu alte setări (filtre, praguri)"
         type: boolean
         default: false
-  push:
-    branches: ["claude/semnale-trend"]
-    paths: ["alerts/trend.py", "alerts/config.json", ".github/workflows/trend-replay.yml"]
 
 jobs:
   replay:
@@ -25,6 +22,6 @@ jobs:
         run: python3 alerts/trend.py --dry --test
       - name: Reluare
         env:
-          DAYS: ${{ github.event_name == 'push' && '45' || inputs.days }}
-          COMPARE: ${{ (github.event_name == 'push' || inputs.compare) && '--compare' || '' }}
+          DAYS: ${{ inputs.days }}
+          COMPARE: ${{ inputs.compare && '--compare' || '' }}
         run: python3 alerts/trend.py --replay "$DAYS" $COMPARE
