@@ -1,0 +1,28 @@
+name: Backtest incrucisari MA20-MA50
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/semnale-trend"]
+    paths: ["backtest/bt_cross.py", ".github/workflows/backtest-cross.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rulează studiul
+        env:
+          BT_DAYS: "400"
+        run: python3 backtest/bt_cross.py
+      - name: Salvează raportul
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add backtest/rezultate/raport_incrucisari.md
+          git commit -m "incrucisari: raport" || true
+          git pull --rebase -q && git push
