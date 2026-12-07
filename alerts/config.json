@@ -13,5 +13,15 @@
     "stop_buffer_pct": 1,
     "stop_ma_mult": 0.94,
     "exit_on_ma30": false
+  },
+  "trend": {
+    "enabled": true,
+    "github": true,
+    "watchlist": ["STRK_USDT", "ALGO_USDT"],
+    "cross_intervals": ["4h", "1d"],
+    "cross_filter": {"4h": "none", "1d": "none"},
+    "down_alerts": {"4h": "open", "1d": "all"},
+    "spike_min_pct": 8,
+    "spike_min_pct_watch": 5
   }
 }

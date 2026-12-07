@@ -1,0 +1,30 @@
+name: Semnale Trend - reluare
+
+# Arata ce alerte Trend ar fi venit in ultimele zile, cu setarile din alerts/config.json. Nu trimite nimic pe Telegram.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Câte zile în urmă (cel mult 45)"
+        default: "30"
+      compare:
+        description: "Compară și cu alte setări (filtre, praguri)"
+        type: boolean
+        default: false
+  push:
+    branches: ["claude/semnale-trend"]
+    paths: ["alerts/trend.py", "alerts/config.json", ".github/workflows/trend-replay.yml"]
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Starea de acum (fără trimitere)
+        run: python3 alerts/trend.py --dry --test
+      - name: Reluare
+        env:
+          DAYS: ${{ github.event_name == 'push' && '45' || inputs.days }}
+          COMPARE: ${{ (github.event_name == 'push' || inputs.compare) && '--compare' || '' }}
+        run: python3 alerts/trend.py --replay "$DAYS" $COMPARE

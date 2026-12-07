@@ -1,0 +1,17 @@
+[Unit]
+Description=Crypto Radar - semnale Trend pe Telegram (MA20/MA50, cresteri bruste)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/crypto-radar.env
+Environment=RADAR_DATA=/var/lib/crypto-radar
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/opt/crypto-radar
+ExecStart=/usr/bin/python3 /opt/crypto-radar/alerts/trend.py --loop
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
