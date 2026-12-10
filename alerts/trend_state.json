@@ -2,6 +2,14 @@
  "hello": 1796629640,
  "init": 1796629640,
  "open": {
+  "AAVE_USDT:4h": {
+   "p": 92.53,
+   "t": 1796860800
+  },
+  "ALLO_USDT:4h": {
+   "p": 0.15712,
+   "t": 1796860800
+  },
   "AVAAI_USDT:4h": {
    "p": 0.008414,
    "t": 1796616000
@@ -18,6 +26,10 @@
    "p": 0.08027,
    "t": 1796745600
   },
+  "ENA_USDT:4h": {
+   "p": 0.09933,
+   "t": 1796875200
+  },
   "HBAR_USDT:4h": {
    "p": 0.04763,
    "t": 1796774400
@@ -33,6 +45,14 @@
   "PIEVERSE_USDT:4h": {
    "p": 3.9531,
    "t": 1796673600
+  },
+  "PONS_USDT:4h": {
+   "p": 0.1224,
+   "t": 1796817600
+  },
+  "POWER_USDT:1d": {
+   "p": 0.09147,
+   "t": 1796860800
   },
   "POWER_USDT:4h": {
    "p": 0.07919,
@@ -56,10 +76,13 @@
   }
  },
  "sent": {
+  "AAVE_USDT:4h:UP": 1796846400,
+  "ALLO_USDT:4h:UP": 1796846400,
   "AVAAI_USDT:4h:UP": 1796601600,
   "BLESS_USDT:4h:UP": 1796688000,
   "BTW_USDT:1d:UP": 1796515200,
   "EDEN_USDT:4h:UP": 1796731200,
+  "ENA_USDT:4h:UP": 1796860800,
   "FF_USDT:1d:DOWN": 1796601600,
   "FF_USDT:1h:PUMP": 1796688000,
   "HBAR_USDT:4h:UP": 1796760000,
@@ -67,6 +90,8 @@
   "PEPE_USDT:4h:UP": 1796731200,
   "PIEVERSE_USDT:1h:PUMP": 1796641200,
   "PIEVERSE_USDT:4h:UP": 1796659200,
+  "PONS_USDT:4h:UP": 1796803200,
+  "POWER_USDT:1d:UP": 1796774400,
   "POWER_USDT:4h:UP": 1796544000,
   "SKYAI_USDT:1d:DOWN": 1796515200,
   "TRUST_USDT:1h:PUMP": 1796796000,
