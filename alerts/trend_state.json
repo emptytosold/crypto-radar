@@ -10,9 +10,17 @@
    "p": 0.15712,
    "t": 1796860800
   },
+  "APT_USDT:4h": {
+   "p": 0.3497,
+   "t": 1796932800
+  },
   "AVAAI_USDT:4h": {
    "p": 0.008414,
    "t": 1796616000
+  },
+  "BCH_USDT:4h": {
+   "p": 181.83,
+   "t": 1796947200
   },
   "BLESS_USDT:4h": {
    "p": 0.020994,
@@ -58,9 +66,21 @@
    "p": 0.07919,
    "t": 1796558400
   },
+  "SHELL_USDT:4h": {
+   "p": 0.03572,
+   "t": 1796932800
+  },
+  "SKYAI_USDT:1d": {
+   "p": 0.04729,
+   "t": 1796947200
+  },
   "TRUST_USDT:4h": {
    "p": 0.08446,
    "t": 1796803200
+  },
+  "UMA_USDT:4h": {
+   "p": 0.2601,
+   "t": 1796932800
   },
   "VVV_USDT:4h": {
    "p": 23.251,
@@ -77,8 +97,11 @@
  },
  "sent": {
   "AAVE_USDT:4h:UP": 1796846400,
+  "ALGO_USDT:4h:DOWN": 1796889600,
   "ALLO_USDT:4h:UP": 1796846400,
+  "APT_USDT:4h:UP": 1796918400,
   "AVAAI_USDT:4h:UP": 1796601600,
+  "BCH_USDT:4h:UP": 1796932800,
   "BLESS_USDT:4h:UP": 1796688000,
   "BTW_USDT:1d:UP": 1796515200,
   "EDEN_USDT:4h:UP": 1796731200,
@@ -93,9 +116,12 @@
   "PONS_USDT:4h:UP": 1796803200,
   "POWER_USDT:1d:UP": 1796774400,
   "POWER_USDT:4h:UP": 1796544000,
+  "SHELL_USDT:4h:UP": 1796918400,
   "SKYAI_USDT:1d:DOWN": 1796515200,
+  "SKYAI_USDT:1d:UP": 1796860800,
   "TRUST_USDT:1h:PUMP": 1796796000,
   "TRUST_USDT:4h:UP": 1796788800,
+  "UMA_USDT:4h:UP": 1796918400,
   "VVV_USDT:4h:UP": 1796716800,
   "XLM_USDT:4h:UP": 1796745600,
   "ZETA_USDT:4h:UP": 1796630400
