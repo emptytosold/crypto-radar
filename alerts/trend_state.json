@@ -2,10 +2,6 @@
  "hello": 1796629640,
  "init": 1796629640,
  "open": {
-  "AAVE_USDT:4h": {
-   "p": 94.34,
-   "t": 1798300800
-  },
   "AIOT_USDT:4h": {
    "p": 0.05934,
    "t": 1798502400
@@ -248,7 +244,7 @@
   }
  },
  "sent": {
-  "AAVE_USDT:4h:DOWN": 1798056000,
+  "AAVE_USDT:4h:DOWN": 1798660800,
   "AAVE_USDT:4h:UP": 1798286400,
   "ADA_USDT:4h:DOWN": 1798401600,
   "ADA_USDT:4h:UP": 1798358400,
